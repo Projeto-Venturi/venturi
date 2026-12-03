@@ -1,12 +1,17 @@
 // ============================================================
 // Venturi — cliente da API para o front em JS puro
-// Copie este arquivo para o front e inclua com <script src="venturi-api.js"></script>
-// antes do app.js. Ele guarda os tokens e renova a sessão sozinho.
+// Incluído no index.html depois do platform.js e antes do app.js.
+// Guarda os tokens e renova a sessão sozinho.
+//
+// Por padrão usa a API publicada no Render. Para usar a API rodando no seu
+// computador (npm run dev:api), abra o console do navegador e rode:
+//   localStorage.setItem('venturi-api-url', 'http://localhost:3000')
+// e recarregue a página. Para voltar: localStorage.removeItem('venturi-api-url')
 // ============================================================
 const VenturiAPI = (function () {
-  const BASE = window.VENTURI_API_URL || 'http://localhost:3000';
+  const BASE = window.VENTURI_API_URL || localStorage.getItem('venturi-api-url') || 'https://venturi-api.onrender.com';
   const PLATAFORMA = (typeof PLATFORM !== 'undefined' && PLATFORM === 'app') ? 'mobile' : (typeof PLATFORM !== 'undefined' ? PLATFORM : 'web');
-  const K_ACCESS = 'venturi-access', K_REFRESH = 'venturi-refresh';
+  const K_ACCESS = 'venturi-access', K_REFRESH = 'venturi-refresh', K_USUARIO = 'venturi-usuario';
 
   function salvar({ accessToken, refreshToken }) {
     localStorage.setItem(K_ACCESS, accessToken);
@@ -15,15 +20,26 @@ const VenturiAPI = (function () {
   function limpar() {
     localStorage.removeItem(K_ACCESS);
     localStorage.removeItem(K_REFRESH);
+    localStorage.removeItem(K_USUARIO);
+  }
+  function guardarUsuario(u) {
+    if (u) localStorage.setItem(K_USUARIO, JSON.stringify(u));
+    return u;
   }
 
   async function bruto(caminho, { metodo = 'GET', corpo, token } = {}) {
     const headers = {};
     if (corpo !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = 'Bearer ' + token;
-    const resp = await fetch(BASE + caminho, {
-      method: metodo, headers, body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
-    });
+    let resp;
+    try {
+      resp = await fetch(BASE + caminho, {
+        method: metodo, headers, body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+      });
+    } catch (e) {
+      // Sem internet, ou a API fora do ar: status 0
+      return { ok: false, status: 0, dados: { erro: 'Não foi possível conectar ao servidor. Verifique sua internet e tente de novo.' } };
+    }
     const dados = resp.status === 204 ? null : await resp.json().catch(() => null);
     return { ok: resp.ok, status: resp.status, dados };
   }
@@ -43,7 +59,8 @@ const VenturiAPI = (function () {
       .finally(() => { renovando = null; });
     const r = await renovando;
     if (r.ok) { salvar(r.dados); return true; }
-    limpar();
+    // Só desloga se o servidor recusou a sessão; sem internet, mantém para tentar depois
+    if (r.status === 401) limpar();
     return false;
   }
 
@@ -62,27 +79,32 @@ const VenturiAPI = (function () {
     const r = await bruto('/auth/cadastro', { metodo: 'POST', corpo: { nome, email, senha, nicho, plataforma: PLATAFORMA } });
     if (!r.ok) throw falhou(r);
     salvar(r.dados);
-    return r.dados.usuario;
+    return guardarUsuario(r.dados.usuario);
   }
 
   async function entrar(email, senha) {
     const r = await bruto('/auth/login', { metodo: 'POST', corpo: { email, senha, plataforma: PLATAFORMA } });
     if (!r.ok) throw falhou(r);
     salvar(r.dados);
-    return r.dados.usuario;
+    return guardarUsuario(r.dados.usuario);
   }
 
   async function sair() {
     const refreshToken = localStorage.getItem(K_REFRESH);
     limpar();
-    if (refreshToken) await bruto('/auth/logout', { metodo: 'POST', corpo: { refreshToken } }).catch(() => {});
+    if (refreshToken) await bruto('/auth/logout', { metodo: 'POST', corpo: { refreshToken } });
     location.hash = '#/login';
   }
 
   async function usuarioAtual() {
     if (!localStorage.getItem(K_REFRESH)) return null;
-    try { return (await api('/auth/me')).usuario; } catch (e) { return null; }
+    try { return guardarUsuario((await api('/auth/me')).usuario); } catch (e) { return null; }
   }
 
-  return { api, cadastrar, entrar, sair, usuarioAtual, logado: () => !!localStorage.getItem(K_REFRESH) };
+  // Último usuário que a API devolveu (sem ir ao servidor), para mostrar nome e iniciais na hora
+  function usuarioSalvo() {
+    try { return JSON.parse(localStorage.getItem(K_USUARIO)); } catch (e) { return null; }
+  }
+
+  return { api, cadastrar, entrar, sair, usuarioAtual, usuarioSalvo, logado: () => !!localStorage.getItem(K_REFRESH) };
 })();

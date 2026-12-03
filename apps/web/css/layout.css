@@ -20,12 +20,16 @@
 }
 .navbar-left { display: flex; align-items: center; gap: var(--spacing-8); }
 .navbar-logo {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
   font-family: var(--typography-family-display);
   font-weight: var(--typography-weight-extrabold);
   font-size: var(--typography-size-xl);
   color: var(--color-semantic-text-on-brand);
   letter-spacing: var(--typography-letterSpacing-tight);
 }
+.navbar-logo-mark { width: 28px; height: 28px; border-radius: var(--borderRadius-sm); flex-shrink: 0; }
 .navbar-modules { display: flex; gap: var(--spacing-6); }
 .navbar-modules a {
   font-family: var(--typography-family-interface);
@@ -53,6 +57,7 @@
 .navbar-icon-btn:hover { background: rgba(255,255,255,0.12); }
 .navbar-badge { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-semantic-status-error); }
 .navbar-hamburger { display: none; color: var(--color-semantic-text-on-brand); background: none; border: none; }
+.navbar-hamburger.is-hidden { display: none !important; }
 
 .navbar-account { position: relative; }
 .account-menu {
@@ -69,6 +74,9 @@
 }
 .account-menu.open { display: flex; }
 .account-menu a {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
   padding: var(--spacing-2) var(--spacing-3);
   border-radius: var(--borderRadius-sm);
   font-size: var(--typography-size-sm);
@@ -93,6 +101,13 @@
   padding: var(--spacing-6) var(--spacing-4);
 }
 .sidebar-label { font-size: var(--typography-size-xs); text-transform: uppercase; letter-spacing: var(--typography-letterSpacing-wide); color: var(--color-text-secondary-auto); padding: 0 var(--spacing-3); margin-bottom: var(--spacing-2); }
+.sidebar-label:not(:first-child) { margin-top: var(--spacing-5); }
+
+/* On desktop the sidebar only needs the current module (the navbar's top
+   links handle switching modules). On mobile the navbar's top links are
+   hidden, so the drawer must list every module or there'd be no way to
+   reach the other two — .sidebar-all-modules covers that gap. */
+.sidebar-all-modules { display: none; }
 .sidebar-item {
   display: flex; align-items: center; gap: var(--spacing-3);
   padding: var(--spacing-3);
@@ -104,7 +119,8 @@
 }
 .sidebar-item:hover { background: var(--color-bg-primary-auto); }
 .sidebar-item.active { background: var(--color-bg-primary-auto); color: var(--color-accent-auto); box-shadow: inset 3px 0 0 var(--color-accent-auto); }
-.sidebar-icon { width: var(--size-icon-md); text-align: center; }
+.sidebar-icon { width: var(--size-icon-md); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.sidebar-icon svg.lucide { width: 18px; height: 18px; }
 
 /* ---------- Content area ---------- */
 .content {
@@ -132,6 +148,90 @@
   color: #fff; padding: var(--spacing-12);
 }
 .split-form { flex: 1; max-width: 480px; padding: var(--spacing-10); display: flex; flex-direction: column; justify-content: center; margin: 0 auto; }
+
+/* Hover over the wordmark on the Login/Cadastro brand panel: the letters
+   scatter upward in a staggered cascade, the mark draws itself in stroke
+   by stroke, and a soft two-tone glow pulses behind it. Everything here
+   uses fixed brand hex values (not the --color-*-auto aliases) because
+   this panel is always the cherry gradient, regardless of site theme. */
+.split-brand-mark { position: relative; display: inline-flex; align-items: center; height: 110px; cursor: default; }
+
+.split-brand-letters { display: inline-flex; }
+.split-brand-letters span {
+  display: inline-block;
+  transition: opacity 260ms ease, transform 260ms ease, filter 260ms ease;
+}
+.split-brand-letters span:nth-child(1) { transition-delay: 0ms; }
+.split-brand-letters span:nth-child(2) { transition-delay: 25ms; }
+.split-brand-letters span:nth-child(3) { transition-delay: 50ms; }
+.split-brand-letters span:nth-child(4) { transition-delay: 75ms; }
+.split-brand-letters span:nth-child(5) { transition-delay: 100ms; }
+.split-brand-letters span:nth-child(6) { transition-delay: 125ms; }
+.split-brand-letters span:nth-child(7) { transition-delay: 150ms; }
+
+.split-brand-glow {
+  position: absolute; left: 50%; top: 50%;
+  width: 170px; height: 170px;
+  transform: translate(-50%, -50%) scale(0.8);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(186,215,151,0.65) 0%, rgba(186,215,151,0.28) 55%, rgba(186,215,151,0) 75%);
+  filter: blur(3px);
+  opacity: 0;
+  transition: opacity 350ms ease;
+  pointer-events: none;
+}
+
+.split-brand-svg {
+  position: absolute; left: 50%; top: 50%;
+  width: 100px; height: 100px;
+  transform: translate(-50%, -50%) scale(0.4) rotate(-20deg);
+  opacity: 0;
+  transition: opacity 300ms ease 100ms, transform 500ms cubic-bezier(0.34, 1.56, 0.64, 1) 100ms;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(26, 16, 20, 0.35));
+}
+.split-brand-v, .split-brand-accent {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset 550ms ease 300ms;
+}
+.split-brand-accent { stroke-dasharray: 60; stroke-dashoffset: 60; }
+
+/* .reveal is added automatically a moment after the page loads (see app.js),
+   so the animation plays on its own — hover is kept only as a harmless
+   fallback in case JS hasn't run yet. */
+.split-brand-mark:hover .split-brand-letters span,
+.split-brand-mark.reveal .split-brand-letters span {
+  opacity: 0;
+  transform: translateY(-14px);
+  filter: blur(2px);
+}
+.split-brand-mark:hover .split-brand-glow,
+.split-brand-mark.reveal .split-brand-glow {
+  opacity: 1;
+  animation: split-brand-pulse 2.6s ease-in-out 200ms 3;
+}
+.split-brand-mark:hover .split-brand-svg,
+.split-brand-mark.reveal .split-brand-svg {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1) rotate(0deg);
+}
+.split-brand-mark:hover .split-brand-v,
+.split-brand-mark:hover .split-brand-accent,
+.split-brand-mark.reveal .split-brand-v,
+.split-brand-mark.reveal .split-brand-accent {
+  stroke-dashoffset: 0;
+}
+@keyframes split-brand-pulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(0.95); opacity: 0.7; }
+  50% { transform: translate(-50%, -50%) scale(1.08); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .split-brand-letters span, .split-brand-svg, .split-brand-v, .split-brand-accent, .split-brand-glow { transition: none; }
+  .split-brand-mark:hover .split-brand-glow,
+  .split-brand-mark.reveal .split-brand-glow { animation: none; opacity: 1; }
+}
+
 @media (max-width: 768px) {
   .split-brand { display: none; }
   .split-form { max-width: 100%; padding: var(--spacing-6); }
@@ -139,7 +239,7 @@
 
 .centered-wrap { max-width: 480px; margin: 0 auto; padding: var(--spacing-10) var(--spacing-4); }
 
-/* ---------- SoloPlan AI Drawer (1.3) ---------- */
+/* ---------- Venturi IA Drawer (1.3) ---------- */
 .ai-overlay {
   position: fixed; inset: 0; background: rgba(26,16,20,0.45);
   z-index: var(--zIndex-overlay);
@@ -179,10 +279,34 @@
   .navbar-hamburger { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; }
   .sidebar-scrim { position: fixed; inset: 0; top: var(--size-navbar-height); background: rgba(26,16,20,0.4); z-index: 190; display: none; }
   .sidebar-scrim.open { display: block; }
+  /* Drawer mode: show the full site map instead of just the current module. */
+  .sidebar-current-module { display: none; }
+  .sidebar-all-modules { display: block; }
 }
 
 @media (max-width: 640px) {
   .content { padding: var(--spacing-4); }
+  /* Navbar no celular: logo menor e Venturi IA só com o ícone, para nada se sobrepor */
+  .navbar-left { min-width: 0; }
+  .navbar-logo { font-size: var(--typography-size-lg); white-space: nowrap; }
+  .navbar-right { gap: var(--spacing-1); flex-shrink: 0; }
+  .navbar-btn-ai { width: 36px; height: 36px; padding: 0; justify-content: center; }
+  .navbar-btn-ai-label { display: none; }
+  /* Mensagens: lista de conversas em cima (rolagem lateral), conversa embaixo */
+  .dm-layout { flex-direction: column; height: auto !important; }
+  .dm-list { width: 100% !important; border-right: 0 !important; border-bottom: 1px solid var(--color-border-auto); }
+  .dm-list #conv-list { flex-direction: row; overflow-x: auto; overflow-y: hidden !important; }
+  .dm-list [data-conv-item] { flex: 0 0 220px; }
+  .dm-chat { height: 440px; }
+  /* Quadro de tarefas: uma coluna por vez, deslizando para o lado */
+  .kanban { scroll-snap-type: x mandatory; }
+  .kanban-col { flex-basis: 86%; scroll-snap-align: start; }
+  body.has-tabbar .proto-fab { bottom: 76px; }
+  /* Linhas de botões e filtros quebram para a linha de baixo em vez de estourar a tela */
+  .content .row { flex-wrap: wrap; }
+  .content .row > .input { max-width: none !important; flex: 1 1 140px; min-width: 0; }
+  .content textarea.input { width: 100%; }
+  .public-content .t-h1 { font-size: 28px; line-height: 1.15; }
   .ai-drawer { width: var(--size-ai-drawer-width-mobile); }
   .navbar { padding: 0 var(--spacing-4); }
   .navbar-left { gap: var(--spacing-3); }
@@ -205,7 +329,11 @@
   body.has-tabbar .content { padding-bottom: 76px; }
 }
 .tabbar-item { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--color-text-secondary-auto); font-size: 10px; min-width: var(--size-touch-target); }
+.tabbar-icon svg.lucide { width: 20px; height: 20px; }
 .tabbar-item.active { color: var(--color-accent-auto); }
+
+/* Dentro da apresentação (apresentacao/index.html) as etiquetas de protótipo somem */
+html.embedded .proto-fab, html.embedded .proto-meta { display: none !important; }
 
 /* ---------- Prototype-only chrome (menu launcher, not part of the product) ---------- */
 .proto-fab {
@@ -226,3 +354,57 @@
    under body.dark and cascade to every descendant (including inline
    styles injected by JS in pages.js). No per-component overrides
    needed here anymore. */
+
+/* ---------- Plataformas (web / desktop / app) ----------
+   <html data-platform> é definido em js/platform.js. */
+html:not([data-platform="web"]) .only-web,
+html:not([data-platform="desktop"]) .only-desktop,
+html:not([data-platform="app"]) .only-app,
+html[data-platform="web"] .not-web,
+html[data-platform="desktop"] .hide-desktop,
+html[data-platform="app"] .hide-app { display: none !important; }
+
+.card.platform-note {
+  display: flex; align-items: flex-start; gap: var(--spacing-2);
+  background: var(--color-info-bg-auto); border-color: transparent;
+  color: var(--color-info-text-auto); font-size: var(--typography-size-sm);
+  margin-bottom: var(--spacing-5);
+}
+.card.platform-note svg { flex-shrink: 0; margin-top: 1px; }
+
+/* Lista compacta do app (quadro de tarefas e funil) */
+.app-list { display: flex; flex-direction: column; gap: var(--spacing-3); }
+.app-list-item { display: flex; align-items: center; gap: var(--spacing-3); justify-content: space-between; }
+.app-list-item .app-list-text { flex: 1; min-width: 0; }
+.app-list-item select.input { width: auto; flex: 0 0 auto; padding-top: 6px; padding-bottom: 6px; font-size: var(--typography-size-sm); }
+
+/* Comandos curtos da Venturi IA no app */
+.ai-quick { display: flex; gap: var(--spacing-2); flex-wrap: wrap; padding: 0 var(--spacing-4) var(--spacing-3); }
+
+/* Notificação de exemplo: nativa (desktop) e push (app) */
+.platform-toast {
+  position: fixed; z-index: 9999; display: flex; gap: 12px; align-items: flex-start;
+  background: #fff; color: #1a1014; font-size: 13px; line-height: 1.4;
+  box-shadow: 0 12px 32px rgba(26,16,20,.28); opacity: 0;
+  transition: opacity .3s ease, transform .3s ease;
+}
+.platform-toast img { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; }
+.platform-toast b { display: block; margin-bottom: 2px; }
+.platform-toast button { background: none; border: 0; color: #6b5258; cursor: pointer; padding: 2px; }
+.platform-toast-desktop { right: 16px; bottom: 16px; width: 360px; padding: 14px; border-radius: 8px; border: 1px solid #e3d9dc; transform: translateX(24px); }
+.platform-toast-app { left: 8px; right: 8px; top: 8px; padding: 12px 14px; border-radius: 18px; background: rgba(250,247,248,.97); transform: translateY(-24px); }
+.platform-toast.show { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .platform-toast { transition: none; } }
+
+/* Aviso rápido depois de uma ação (ex.: "Link copiado") */
+.aviso {
+  position: fixed; z-index: 9998; left: 50%; bottom: 24px; transform: translate(-50%, 12px);
+  background: var(--color-brand-cherry, #670626); color: #fff; font-size: 14px; line-height: 1.4;
+  padding: 10px 18px; border-radius: 999px; box-shadow: 0 8px 24px rgba(26,16,20,.25);
+  opacity: 0; transition: opacity .25s ease, transform .25s ease; max-width: calc(100% - 32px); text-align: center;
+  pointer-events: none;
+}
+.aviso.show { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 640px) { .aviso { bottom: 80px; } }
+@media (prefers-reduced-motion: reduce) { .aviso { transition: none; } }
+

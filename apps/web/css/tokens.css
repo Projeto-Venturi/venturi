@@ -34,10 +34,10 @@
   --color-semantic-status-error-bg: #fdecea;
   --color-semantic-status-info: #1d4e8f;
   --color-semantic-status-info-bg: #e6edf8;
-  --color-semantic-chapeu-financeiro: #2d7a4f;
-  --color-semantic-chapeu-operacional: #3266ad;
-  --color-semantic-chapeu-marketing: #9333ea;
-  --color-semantic-chapeu-vendas: #d85a30;
+  --color-semantic-funcao-financeiro: #2d7a4f;
+  --color-semantic-funcao-operacional: #3266ad;
+  --color-semantic-funcao-marketing: #9333ea;
+  --color-semantic-funcao-vendas: #d85a30;
   --color-semantic-kanban-a-fazer: #6b5258;
   --color-semantic-kanban-em-andamento: #3266ad;
   --color-semantic-kanban-concluido: #2d7a4f;
@@ -130,3 +130,4 @@
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1536px;
 }
+
