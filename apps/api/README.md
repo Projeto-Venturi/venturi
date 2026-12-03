@@ -49,7 +49,7 @@ router.get('/projetos', autenticar(jwtSecret), async (req, res) => {
 
 ## Front (JS puro)
 
-O arquivo `cliente/venturi-api.js` cuida dos tokens e da renovação. Para usar, inclua antes do `app.js`:
+O arquivo [`apps/web/js/venturi-api.js`](../web/js/venturi-api.js) cuida dos tokens e da renovação. Ele já está incluído no `index.html` do front. Para usar:
 
 ```js
 await VenturiAPI.cadastrar({ nome, email, senha, nicho });
