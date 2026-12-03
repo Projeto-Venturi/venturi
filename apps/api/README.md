@@ -9,6 +9,8 @@ API do Venturi: Node.js + Express 5 + MySQL (mysql2).
 3. Copie `.env.example` para `.env` e preencha, gerando o `JWT_SECRET` com o comando que está lá.
 4. `npm run dev:api` (na raiz) deixa a API em `http://localhost:3000`.
 
+Para publicar a API no Render, veja [DEPLOY.md](DEPLOY.md).
+
 ## Autenticação
 
 Funciona com dois tokens:
