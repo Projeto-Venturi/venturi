@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { rotasAuth } from './routes/auth.js';
+import { rotasProjetos } from './routes/projetos.js';
 
 // Monta o app sem abrir porta: o index.js usa com o banco de verdade,
 // e os testes podem usar com um banco de mentira.
@@ -21,6 +22,7 @@ export function createApp({ pool, jwtSecret, corsOrigin = true, limitarTentativa
   });
 
   app.use('/auth', rotasAuth({ pool, jwtSecret, limitarTentativas }));
+  app.use(rotasProjetos({ pool, jwtSecret })); // /projetos, /tarefas e /subtarefas
 
   app.use((req, res) => res.status(404).json({ erro: 'Rota não encontrada.' }));
 
