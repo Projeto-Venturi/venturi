@@ -3,6 +3,10 @@ import cors from 'cors';
 import { rotasAuth } from './routes/auth.js';
 import { rotasProjetos } from './routes/projetos.js';
 import { ErroLimite } from './lib/planos.js';
+import { rotasCustos } from './routes/custos.js';
+import { rotasPrecificacao } from './routes/precificacao.js';
+import { rotasPropostas } from './routes/propostas.js';
+import { rotasPublico } from './routes/publico.js';
 
 // Monta o app sem abrir porta: o index.js usa com o banco de verdade,
 // e os testes podem usar com um banco de mentira.
@@ -24,6 +28,12 @@ export function createApp({ pool, jwtSecret, corsOrigin = true, limitarTentativa
 
   app.use('/auth', rotasAuth({ pool, jwtSecret, limitarTentativas }));
   app.use(rotasProjetos({ pool, jwtSecret })); // /projetos, /tarefas e /subtarefas
+
+  // Precificação
+  app.use(rotasCustos({ pool, jwtSecret }));        // /custos-fixos e /custos-variaveis
+  app.use(rotasPrecificacao({ pool, jwtSecret }));  // /precificacao/config, /resumo e /calcular
+  app.use(rotasPropostas({ pool, jwtSecret }));     // /propostas e /propostas/funil
+  app.use('/publico', rotasPublico({ pool, limitarTentativas })); // link da proposta, SEM login
 
   app.use((req, res) => res.status(404).json({ erro: 'Rota não encontrada.' }));
 
