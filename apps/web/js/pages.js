@@ -434,10 +434,9 @@ const PAGES = [
 
   <section style="margin-bottom:var(--spacing-12);">
     <h2 class="t-h2" style="text-align:center;margin-bottom:var(--spacing-6);">Planos e preços</h2>
-    <div class="grid-auto" style="grid-template-columns:repeat(3,1fr);">
-      <div class="card"><div class="t-label text-secondary">FREE</div><div class="t-h2">R$ 0</div><p class="text-secondary t-caption">50 mensagens IA/mês, 1 função ativa</p><a class="btn btn-secondary btn-block" style="margin-top:12px;" href="#/cadastro">Começar</a></div>
-      <div class="card" style="border-color:var(--color-accent-auto); box-shadow:var(--shadow-brand);"><div class="t-label" style="color:var(--color-accent-auto)">PRO</div><div class="t-h2">R$ 39/mês</div><p class="text-secondary t-caption">IA ilimitada, todos os módulos</p><a class="btn btn-primary btn-block" style="margin-top:12px;" href="#/cadastro">Assinar Pro</a></div>
-      <div class="card"><div class="t-label text-secondary">BUSINESS</div><div class="t-h2">R$ 89/mês</div><p class="text-secondary t-caption">Multiusuário e relatórios avançados</p><a class="btn btn-secondary btn-block" style="margin-top:12px;" href="#/cadastro">Assinar Business</a></div>
+    <div class="grid-auto" style="grid-template-columns:repeat(2,1fr); max-width:720px; margin:0 auto;">
+      <div class="card"><div class="t-label text-secondary">FREE</div><div class="t-h2">R$ 0</div><p class="text-secondary t-caption">3 projetos ativos, tarefas ilimitadas, 5 propostas/mês, 20 mensagens de IA/dia</p><a class="btn btn-secondary btn-block" style="margin-top:12px;" href="#/cadastro">Começar</a></div>
+      <div class="card" style="border-color:var(--color-accent-auto); box-shadow:var(--shadow-brand);"><div class="t-label" style="color:var(--color-accent-auto)">PRO</div><div class="t-h2" style="white-space:nowrap;">R$ 29,90<span class="t-caption text-secondary"> /mês</span></div><p class="text-secondary t-caption">ou R$ 299/ano (2 meses grátis). Projetos e propostas ilimitados, PDF sem marca, 60 mensagens de IA/dia</p><a class="btn btn-primary btn-block" style="margin-top:12px;" href="#/cadastro">Assinar Pro</a></div>
     </div>
   </section>
 
@@ -1291,8 +1290,8 @@ const PAGES = [
         <div class="row" style="justify-content:space-between;"><span>Modo escuro</span><button class="btn btn-ghost btn-sm" onclick="window.Venturi.toggleDark()">${ic('moon', {size:16})} Alternar</button></div>
       </div>
       <div class="card" id="config-plano">
-        <div class="row" style="justify-content:space-between;"><div><div class="card-title">Plano atual: Free</div><div class="text-secondary t-caption">12 de 50 mensagens de IA usadas hoje</div></div><button class="btn btn-primary only-web" onclick="Venturi.aviso('Plano Pro: R$ 39/mês. O pagamento entra na versão final.')">Fazer upgrade</button><button class="btn btn-secondary not-web" onclick="Venturi.aviso('Abrindo o Venturi no navegador...')">${ic('external-link', {size:16})} Gerenciar na Web</button></div>
-        <div class="progress" style="margin-top:10px;"><span style="width:24%"></span></div>
+        <div class="row" style="justify-content:space-between;"><div><div class="card-title">Plano atual: Free</div><div class="text-secondary t-caption">12 de 20 mensagens de IA usadas hoje</div></div><button class="btn btn-primary only-web" onclick="Venturi.aviso('Plano Pro: R$ 29,90/mês ou R$ 299/ano. Nesta versão o pagamento é simulado.')">Fazer upgrade</button><button class="btn btn-secondary not-web" onclick="Venturi.aviso('Abrindo o Venturi no navegador...')">${ic('external-link', {size:16})} Gerenciar na Web</button></div>
+        <div class="progress" style="margin-top:10px;"><span style="width:60%"></span></div>
       </div>
       <div class="card" id="config-notificacoes">
         <div class="card-title">Notificações</div>
