@@ -344,7 +344,150 @@ const Precificacao = (function () {
     location.hash = '#/precificacao/propostas?usar=1';
   }
 
+  // ============================================================
+  // FUNIL DE PROPOSTAS (/precificacao/propostas)
+  // ============================================================
+  const STATUS_ORDEM = ['rascunho', 'enviada', 'visualizada', 'aceita', 'recusada'];
+  // Para onde a usuária pode mudar o status (a API confere de novo).
+  // "visualizada" não entra: quem marca é a página pública quando o cliente abre o link.
+  const PROXIMOS_STATUS = {
+    rascunho: ['enviada'],
+    enviada: ['aceita', 'recusada', 'rascunho'],
+    visualizada: ['aceita', 'recusada', 'rascunho'],
+    aceita: [],
+    recusada: [],
+  };
+  let propostas = [];
+  let esperaCliente = null;
+
+  function abrirFunil() {
+    const mes = el('funil-mes');
+    if (mes && !mes.value && !mes.dataset.todos) mes.value = mesAtual();
+    carregarFunil();
+    // Veio do "Usar na proposta" da calculadora: já abre a criação com o item
+    if (location.hash.includes('usar=1') && sessionStorage.getItem(CHAVE_ITEM)) novaProposta();
+  }
+
+  function filtrosFunil() {
+    const q = new URLSearchParams();
+    const mes = el('funil-mes') && el('funil-mes').value;
+    const cliente = el('funil-cliente') && el('funil-cliente').value.trim();
+    if (mes) q.set('mes', mes);
+    if (cliente) q.set('cliente', cliente);
+    const t = q.toString();
+    return t ? '?' + t : '';
+  }
+
+  async function carregarFunil() {
+    const filtros = filtrosFunil();
+    try {
+      const r = await VenturiAPI.api('/propostas' + filtros);
+      propostas = r.propostas;
+      desenharFunil();
+    } catch (e) {
+      erroNaTela('funil-kanban', e);
+      erroNaTela('funil-lista-app', e);
+      return;
+    }
+    // Taxa de conversão: só no plano Pro (no Free a API responde 403 limite_plano)
+    try {
+      const f = await VenturiAPI.api('/propostas/funil' + filtros);
+      preencher('funil-taxa', 'Taxa de conversão: ' + (f.taxa_conversao === null ? '-' : String(f.taxa_conversao).replace('.', ',') + '%') +
+        ' <span class="text-secondary">(aceitas ÷ decididas)</span>');
+    } catch (e) {
+      preencher('funil-taxa', e.codigo === 'limite_plano'
+        ? 'Taxa de conversão: <a href="#/configuracoes?assinar=1">disponível no plano Pro</a>' : esc(e.message));
+    }
+  }
+
+  function todosOsMeses() {
+    const mes = el('funil-mes');
+    mes.value = '';
+    mes.dataset.todos = '1';
+    carregarFunil();
+  }
+
+  // Espera a pessoa parar de digitar para não chamar a API a cada letra
+  function filtrarCliente() {
+    clearTimeout(esperaCliente);
+    esperaCliente = setTimeout(carregarFunil, 350);
+  }
+
+  function desenharFunil() {
+    const porStatus = Object.fromEntries(STATUS_ORDEM.map((s) => [s, propostas.filter((p) => p.status === s)]));
+    const soma = (lista) => lista.reduce((t, p) => t + p.valor_total, 0);
+    const vazio = '<div class="kanban-add">Nenhuma proposta</div>';
+    preencher('funil-kanban', STATUS_ORDEM.map((s) => `
+      <div class="kanban-col">
+        <div class="kanban-col-head"><span class="kanban-dot" style="background:${PROPOSTA_COLORS[s]}"></span><span class="t-label">${STATUS_NOME[s]}</span><span class="text-secondary t-caption">${porStatus[s].length}</span></div>
+        <div class="t-caption text-secondary mono" style="padding:0 var(--spacing-1);">${brl(soma(porStatus[s]))}</div>
+        ${porStatus[s].map((p) => `
+          <a class="kanban-card" href="#/precificacao/propostas/${encodeURIComponent(p.id)}">
+            <div>${esc(p.cliente_nome)}</div>
+            <div class="t-caption text-secondary">${esc(p.titulo)}</div>
+            <div class="row" style="justify-content:space-between; color:var(--color-text-secondary-auto); font-size:12px;"><span class="mono">${brl(p.valor_total)}</span><span>${dataBR(p.created_at)}</span></div>
+          </a>`).join('') || vazio}
+      </div>`).join(''));
+
+    preencher('funil-lista-app', propostas.length ? propostas.map((p) => `
+      <div class="card app-list-item">
+        <a class="app-list-text" href="#/precificacao/propostas/${encodeURIComponent(p.id)}"><div>${esc(p.cliente_nome)}</div><div class="t-caption text-secondary mono">${brl(p.valor_total)}</div></a>
+        <select class="input" aria-label="Status da proposta de ${esc(p.cliente_nome)}" onchange="Precificacao.mudarStatus('${esc(p.id)}', this.value, this)"${PROXIMOS_STATUS[p.status].length ? '' : ' disabled'}>
+          ${[p.status, ...PROXIMOS_STATUS[p.status]].map((s) => `<option value="${s}"${s === p.status ? ' selected' : ''}>${STATUS_NOME[s]}</option>`).join('')}
+        </select>
+      </div>`).join('') : '<p class="text-secondary">Nenhuma proposta neste período.</p>');
+  }
+
+  // Muda o status (select da versão app e botões do editor). Se a API recusar, volta o select.
+  async function mudarStatus(id, novo, select) {
+    try {
+      const r = await VenturiAPI.api(`/propostas/${encodeURIComponent(id)}/status`, { metodo: 'PATCH', corpo: { status: novo } });
+      aviso('Status: ' + STATUS_NOME[r.proposta.status]);
+      if (select) carregarFunil();
+      return r.proposta;
+    } catch (e) {
+      avisarErro(e);
+      if (select) carregarFunil();
+      return null;
+    }
+  }
+
+  function itemPendente() {
+    try { return JSON.parse(sessionStorage.getItem(CHAVE_ITEM)); } catch (e) { return null; }
+  }
+
+  function novaProposta() {
+    const item = itemPendente();
+    openFormModal('Nova proposta', `
+      <label class="field"><span class="field-label">Cliente</span><input class="input" id="nova-cliente" maxlength="120" placeholder="Nome do cliente ou empresa"></label>
+      <label class="field"><span class="field-label">E-mail do cliente (opcional)</span><input class="input" type="email" id="nova-email" maxlength="150" placeholder="cliente@email.com"></label>
+      <label class="field"><span class="field-label">Título</span><input class="input" id="nova-titulo" maxlength="200" placeholder="Ex.: Identidade visual completa"></label>
+      ${item ? `<p class="t-caption text-secondary">Vai entrar o item da calculadora: <b>${esc(item.descricao)}</b>, ${brl(item.valor_unitario)}.</p>` : ''}`,
+    'Criar proposta', 'file-text', 'Ela começa como rascunho. Depois você adiciona os itens e envia.', criarProposta);
+  }
+
+  async function criarProposta() {
+    const item = itemPendente();
+    const corpo = {
+      cliente_nome: el('nova-cliente').value.trim(),
+      titulo: el('nova-titulo').value.trim(),
+      itens: item ? [item] : [],
+    };
+    const email = el('nova-email').value.trim();
+    if (email) corpo.cliente_email = email;
+    try {
+      const r = await VenturiAPI.api('/propostas', { metodo: 'POST', corpo });
+      sessionStorage.removeItem(CHAVE_ITEM);
+      location.hash = '#/precificacao/propostas/' + encodeURIComponent(r.proposta.id);
+      return true;
+    } catch (e) {
+      return avisarErro(e); // ex.: limite de 5 propostas por mês no Free
+    }
+  }
+
   return {
+    // funil
+    abrirFunil, carregarFunil, todosOsMeses, filtrarCliente, mudarStatus, novaProposta,
     // calculadora
     abrirCalculadora, salvarConfig, calcular, usarNaProposta,
     // custos

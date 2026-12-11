@@ -187,14 +187,6 @@ Custos fixos, 1800, 1800, 1900"></textarea></label>
   `;
 }
 
-function novaPropostaModalBody() {
-  return `
-    <label class="field"><span class="field-label">Cliente</span><input class="input" placeholder="Nome do cliente ou empresa"></label>
-    <label class="field"><span class="field-label">Valor estimado</span><input class="input" placeholder="R$ 0,00"></label>
-    <label class="field"><span class="field-label">Data prevista</span><input class="input" type="date"></label>
-  `;
-}
-
 function novaPublicacaoModalBody() {
   return `
     <label class="field"><span class="field-label">Tipo</span><select class="input"><option>Post</option><option>Dúvida</option><option>Parceria</option><option>Oportunidade</option></select></label>
@@ -961,46 +953,18 @@ const PAGES = [
 
 {
   path: '/precificacao/propostas', section: '5. Precificação', title: 'Funil de Propostas', access: 'Funcionalidade completa', chrome: 'app', module: 'precificacao',
-  render: () => {
-    const col = (label, key, cards) => `
-      <div class="kanban-col">
-        <div class="kanban-col-head"><span class="kanban-dot" style="background:${PROPOSTA_COLORS[key]}"></span><span class="t-label">${label}</span><span class="text-secondary t-caption">${cards.length}</span></div>
-        ${cards.map(c=>`
-          <a class="kanban-card" href="#/precificacao/propostas/${c.id}">
-            <div>${c.client}</div>
-            <div class="row" style="justify-content:space-between; color:var(--color-text-secondary-auto); font-size:12px;"><span class="mono">${c.value}</span><span>${c.date}</span></div>
-          </a>`).join('')}
-      </div>`;
-    return `
+  aoAbrir: () => Precificacao.abrirFunil(), // propostas e taxa de conversão vêm da API
+  render: () => `
     ${meta('/app/precificacao/propostas', 'Funcionalidade completa')}
-    <div class="page-header"><div><div class="t-h3">Funil de Propostas</div><div class="page-sub">Taxa de conversão: 42%</div></div><button class="btn btn-primary hide-app" onclick="Venturi.openFormModal('Nova proposta', novaPropostaModalBody(), 'Criar proposta', 'file-text', 'Adicione um novo negócio ao seu funil de vendas.')">+ Nova proposta</button></div>
-    <div class="app-list only-app">
-      ${[
-        {id:'1', client:'Loja Nova Era', value:'R$ 1.200', status:'Rascunho'},
-        {id:'2', client:'Ana Ferreira Design', value:'R$ 3.400', status:'Enviada'},
-        {id:'3', client:'Studio Verde', value:'R$ 2.100', status:'Enviada'},
-        {id:'4', client:'Café Aroma', value:'R$ 900', status:'Visualizada'},
-        {id:'5', client:'Studio Verde', value:'R$ 2.100', status:'Aceita'},
-        {id:'6', client:'Loja Boa Vista', value:'R$ 1.500', status:'Recusada'},
-      ].map(c => `
-        <div class="card app-list-item">
-          <a class="app-list-text" href="#/precificacao/propostas/${c.id}"><div>${c.client}</div><div class="t-caption text-secondary mono">${c.value}</div></a>
-          <select class="input" aria-label="Status da proposta de ${c.client}">${['Rascunho','Enviada','Visualizada','Aceita','Recusada'].map(s => `<option${s === c.status ? ' selected' : ''}>${s}</option>`).join('')}</select>
-        </div>`).join('')}
+    <div class="page-header"><div><div class="t-h3">Funil de Propostas</div><div class="page-sub" id="funil-taxa">Taxa de conversão: ...</div></div><button class="btn btn-primary" onclick="Precificacao.novaProposta()">+ Nova proposta</button></div>
+    <div class="row" style="gap:var(--spacing-3); margin-bottom:var(--spacing-5); flex-wrap:wrap;">
+      <input class="input" type="month" id="funil-mes" style="width:220px;" aria-label="Filtrar por mês de criação" onchange="Precificacao.carregarFunil()">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="Precificacao.todosOsMeses()">Todos os meses</button>
+      <input class="input" id="funil-cliente" style="max-width:220px;" placeholder="Filtrar por cliente" aria-label="Filtrar por cliente" oninput="Precificacao.filtrarCliente()">
     </div>
-    <div class="row hide-app" style="gap:var(--spacing-3); margin-bottom:var(--spacing-5);">
-      <select class="input" style="max-width:180px;" aria-label="Filtrar por período"><option>Período: mês atual</option></select>
-      <input class="input" style="max-width:220px;" placeholder="Filtrar por cliente" aria-label="Filtrar por cliente">
-    </div>
-    <div class="kanban hide-app">
-      ${col('Rascunho','rascunho',[{id:'1', client:'Loja Nova Era',value:'R$ 1.200',date:'02/07'}])}
-      ${col('Enviada','enviada',[{id:'2', client:'Ana Ferreira Design',value:'R$ 3.400',date:'28/06'},{id:'3', client:'Studio Verde',value:'R$ 2.100',date:'30/06'}])}
-      ${col('Visualizada','visualizada',[{id:'4', client:'Café Aroma',value:'R$ 900',date:'01/07'}])}
-      ${col('Aceita','aceita',[{id:'5', client:'Studio Verde',value:'R$ 2.100',date:'25/06'}])}
-      ${col('Recusada','recusada',[{id:'6', client:'Loja Boa Vista',value:'R$ 1.500',date:'20/06'}])}
-    </div>
-    `;
-  },
+    <div class="app-list only-app" id="funil-lista-app"><p class="text-secondary">Carregando...</p></div>
+    <div class="kanban hide-app" id="funil-kanban"><p class="text-secondary">Carregando...</p></div>
+  `,
 },
 
 {
