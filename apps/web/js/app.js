@@ -698,77 +698,22 @@ function openFormModal(title, bodyHtml, submitLabel, iconName, subtitle, onSubmi
   formModalOnSubmit = typeof onSubmit === 'function' ? onSubmit : null;
   if (window.lucide) lucide.createIcons();
 }
-function submitFormModal() {
-  if (typeof formModalOnSubmit === 'function') formModalOnSubmit();
+// Se o onSubmit for async e devolver false (ex.: a API recusou), o pop-up continua aberto para corrigir.
+async function submitFormModal() {
+  if (typeof formModalOnSubmit === 'function') {
+    const btn = document.getElementById('form-modal-submit');
+    btn.disabled = true;
+    try {
+      if (await formModalOnSubmit() === false) return;
+    } finally {
+      btn.disabled = false;
+    }
+  }
   closeFormModal();
 }
 function closeFormModal() {
   document.getElementById('form-modal-overlay').style.display = 'none';
   formModalOnSubmit = null;
-}
-
-// ---------------- Custos: adicionar / editar / excluir (fixos e variáveis) ----------------
-function addCustoFixo() {
-  const desc = document.getElementById('custo-fixo-desc').value.trim();
-  if (!desc) return;
-  CUSTOS_FIXOS.push({
-    id: 'f' + Date.now(),
-    desc,
-    categoria: document.getElementById('custo-fixo-categoria').value,
-    recorrencia: document.getElementById('custo-fixo-recorrencia').value,
-    valor: Number(document.getElementById('custo-fixo-valor').value) || 0,
-  });
-  render();
-}
-function addCustoVariavel() {
-  const desc = document.getElementById('custo-var-desc').value.trim();
-  if (!desc) return;
-  CUSTOS_VARIAVEIS.push({
-    id: 'v' + Date.now(),
-    desc,
-    projeto: document.getElementById('custo-var-projeto').value,
-    valor: Number(document.getElementById('custo-var-valor').value) || 0,
-  });
-  render();
-}
-function editCustoFixo(id) {
-  const c = CUSTOS_FIXOS.find(x => x.id === id);
-  if (!c) return;
-  openFormModal('Editar custo fixo', custoFixoModalBody(c), 'Salvar alterações', 'pencil',
-    'Atualize os dados desse custo fixo.', () => saveCustoFixoEdit(id));
-}
-function saveCustoFixoEdit(id) {
-  const c = CUSTOS_FIXOS.find(x => x.id === id);
-  if (!c) return;
-  c.desc = document.getElementById('custo-fixo-desc').value.trim() || c.desc;
-  c.categoria = document.getElementById('custo-fixo-categoria').value;
-  c.recorrencia = document.getElementById('custo-fixo-recorrencia').value;
-  c.valor = Number(document.getElementById('custo-fixo-valor').value) || 0;
-  render();
-}
-function deleteCustoFixo(id) {
-  const idx = CUSTOS_FIXOS.findIndex(x => x.id === id);
-  if (idx > -1) CUSTOS_FIXOS.splice(idx, 1);
-  render();
-}
-function editCustoVariavel(id) {
-  const c = CUSTOS_VARIAVEIS.find(x => x.id === id);
-  if (!c) return;
-  openFormModal('Editar custo variável', custoVariavelModalBody(c), 'Salvar alterações', 'pencil',
-    'Atualize os dados desse custo variável.', () => saveCustoVariavelEdit(id));
-}
-function saveCustoVariavelEdit(id) {
-  const c = CUSTOS_VARIAVEIS.find(x => x.id === id);
-  if (!c) return;
-  c.desc = document.getElementById('custo-var-desc').value.trim() || c.desc;
-  c.projeto = document.getElementById('custo-var-projeto').value;
-  c.valor = Number(document.getElementById('custo-var-valor').value) || 0;
-  render();
-}
-function deleteCustoVariavel(id) {
-  const idx = CUSTOS_VARIAVEIS.findIndex(x => x.id === id);
-  if (idx > -1) CUSTOS_VARIAVEIS.splice(idx, 1);
-  render();
 }
 
 // ---------------- Calculadora: recalcular as 3 faixas de preço ----------------
@@ -1329,7 +1274,6 @@ function init() {
     openAI, closeAI, toggleDark, showTab, toggleFaq, setProjView, selectChip, filterFeed,
     openConversation, confirmDeleteAccount, closeDeleteModal, openFormModal, closeFormModal, submitFormModal,
     toggleAttachMenu, openPollModal, respondPoll, openFileAttach, handleFileAttach, openShareContactModal,
-    addCustoFixo, editCustoFixo, deleteCustoFixo, addCustoVariavel, editCustoVariavel, deleteCustoVariavel,
     calcularHora, calcularServico, calcularProduto, enviarResposta,
     toggleReplyBox, enviarRespostaComentario, toggleLikeComment, editComment, deleteComment,
     scrollToConfigSection, aviso, perguntarIA, enviarMensagem, entrar, criarConta, sair, gerarTextoProposta,

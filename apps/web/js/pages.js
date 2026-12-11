@@ -222,29 +222,6 @@ function enqueteModalBody() {
   `;
 }
 
-function custoFixoModalBody(c) {
-  c = c || {};
-  const categorias = ['Ferramentas', 'Infra', 'Serviços', 'Outro'];
-  const recorrencias = ['Mensal', 'Anual', 'Único'];
-  return `
-    <label class="field"><span class="field-label">Descrição</span><input class="input" id="custo-fixo-desc" value="${c.desc || ''}" placeholder="Ex: Assinatura de software"></label>
-    <div class="row" style="gap:var(--spacing-3);">
-      <label class="field" style="flex:1;"><span class="field-label">Categoria</span><select class="input" id="custo-fixo-categoria">${categorias.map(cat => `<option ${cat === c.categoria ? 'selected' : ''}>${cat}</option>`).join('')}</select></label>
-      <label class="field" style="flex:1;"><span class="field-label">Recorrência</span><select class="input" id="custo-fixo-recorrencia">${recorrencias.map(r => `<option ${r === c.recorrencia ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-    </div>
-    <label class="field"><span class="field-label">Valor mensal (R$)</span><input class="input" type="number" min="0" step="1" id="custo-fixo-valor" value="${c.valor != null ? c.valor : ''}" placeholder="0"></label>
-  `;
-}
-
-function custoVariavelModalBody(c) {
-  c = c || {};
-  return `
-    <label class="field"><span class="field-label">Descrição</span><input class="input" id="custo-var-desc" value="${c.desc || ''}" placeholder="Ex: Banco de imagens"></label>
-    <label class="field"><span class="field-label">Projeto vinculado</span><select class="input" id="custo-var-projeto">${PROJETOS.map(p => `<option ${p.name === c.projeto ? 'selected' : ''}>${p.name}</option>`).join('')}</select></label>
-    <label class="field"><span class="field-label">Valor (R$)</span><input class="input" type="number" min="0" step="1" id="custo-var-valor" value="${c.valor != null ? c.valor : ''}" placeholder="0"></label>
-  `;
-}
-
 function compartilharContaModalBody() {
   const contatos = [
     { name: 'Ana Ferreira', niche: 'Identidade visual e branding' },
@@ -937,47 +914,38 @@ const PAGES = [
 
 {
   path: '/precificacao/custos', section: '5. Precificação', title: 'Custos do Negócio', access: 'Funcionalidade completa', chrome: 'app', module: 'precificacao',
-  render: () => {
-    const totalFixo = CUSTOS_FIXOS.reduce((s, c) => s + Number(c.valor || 0), 0);
-    const totalVariavel = CUSTOS_VARIAVEIS.reduce((s, c) => s + Number(c.valor || 0), 0);
-    const rowActions = (kind, c) => `
-      <td class="text-secondary hide-app">
-        <button type="button" class="table-icon-btn" onclick="Venturi.editCusto${kind}('${c.id}')" aria-label="Editar ${escapeHtml(c.desc)}">${ic('pencil', {size:14})}</button>
-        <button type="button" class="table-icon-btn" onclick="Venturi.deleteCusto${kind}('${c.id}')" aria-label="Excluir ${escapeHtml(c.desc)}">${ic('trash-2', {size:14})}</button>
-      </td>`;
-    return `
+  aoAbrir: () => Precificacao.abrirCustos(), // busca os custos na API
+  render: () => `
   ${meta('/app/precificacao/custos', 'Funcionalidade completa')}
-  <div class="page-header"><div><div class="t-h3">Custos do Negócio</div><div class="page-sub">Alimenta a calculadora e o contexto da IA</div></div><button type="button" class="btn btn-primary only-app" onclick="Venturi.openFormModal('Lançar gasto', custoVariavelModalBody(), 'Lançar gasto', 'wallet', 'Registre um gasto agora, direto do celular.', Venturi.addCustoVariavel)">+ Lançar gasto</button></div>
+  <div class="page-header"><div><div class="t-h3">Custos do Negócio</div><div class="page-sub">Alimenta a calculadora e o contexto da IA</div></div><button type="button" class="btn btn-primary only-app" onclick="Precificacao.novoCusto('variavel')">+ Lançar gasto</button></div>
   <div class="row" style="gap:var(--spacing-4); flex-wrap:wrap; margin-bottom:var(--spacing-5);">
-    ${kpi('Total mensal (fixos)', formatBRL(totalFixo), '', '')}
-    ${kpi('Custos variáveis (mês)', formatBRL(totalVariavel), 'vinculados a projetos', '')}
+    ${kpi('Total mensal (fixos)', '<span id="custos-total-fixo">...</span>', 'anual e único divididos por 12', '')}
+    ${kpi('Custos variáveis (mês)', '<span id="custos-total-variavel">...</span>', 'do mês escolhido abaixo', '')}
   </div>
   <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:8px;">
     <div class="t-label text-secondary">CUSTOS FIXOS</div>
-    <button type="button" class="btn btn-primary btn-sm hide-app" onclick="Venturi.openFormModal('Novo custo fixo', custoFixoModalBody(), 'Adicionar custo', 'wallet', 'Um gasto que se repete todo mês, como ferramentas ou contador.', Venturi.addCustoFixo)">+ Adicionar</button>
+    <button type="button" class="btn btn-primary btn-sm hide-app" onclick="Precificacao.novoCusto('fixo')">+ Adicionar</button>
   </div>
   <div class="table-wrap" style="margin-bottom:var(--spacing-6);">
     <table class="grid">
-      <tr><th>Descrição</th><th>Categoria</th><th>Recorrência</th><th>Valor</th><th class="hide-app"></th></tr>
-      ${CUSTOS_FIXOS.length ? CUSTOS_FIXOS.map(c => `
-      <tr><td>${escapeHtml(c.desc)}</td><td><span class="chip">${escapeHtml(c.categoria)}</span></td><td>${escapeHtml(c.recorrencia)}</td><td class="mono">${formatBRL(c.valor)}</td>${rowActions('Fixo', c)}</tr>
-      `).join('') : `<tr><td colspan="5" class="text-secondary">Nenhum custo fixo cadastrado ainda.</td></tr>`}
+      <thead><tr><th>Descrição</th><th>Categoria</th><th>Recorrência</th><th>Valor</th><th>Por mês</th><th class="hide-app"></th></tr></thead>
+      <tbody id="custos-fixos-lista"><tr><td colspan="6" class="text-secondary">Carregando...</td></tr></tbody>
     </table>
   </div>
-  <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:8px;">
+  <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:8px; gap:var(--spacing-3); flex-wrap:wrap;">
     <div class="t-label text-secondary">CUSTOS VARIÁVEIS (por projeto)</div>
-    <button type="button" class="btn btn-primary btn-sm hide-app" onclick="Venturi.openFormModal('Novo custo variável', custoVariavelModalBody(), 'Adicionar custo', 'wallet', 'Um gasto que muda de projeto pra projeto, como material ou banco de imagens.', Venturi.addCustoVariavel)">+ Adicionar</button>
+    <div class="row" style="gap:var(--spacing-3);">
+      <input class="input" type="month" id="custos-var-mes" style="width:220px;" aria-label="Mês dos custos variáveis" onchange="Precificacao.carregarVariaveis()">
+      <button type="button" class="btn btn-primary btn-sm hide-app" onclick="Precificacao.novoCusto('variavel')">+ Adicionar</button>
+    </div>
   </div>
   <div class="table-wrap">
     <table class="grid">
-      <tr><th>Descrição</th><th>Projeto vinculado</th><th>Valor</th><th class="hide-app"></th></tr>
-      ${CUSTOS_VARIAVEIS.length ? CUSTOS_VARIAVEIS.map(c => `
-      <tr><td>${escapeHtml(c.desc)}</td><td>${escapeHtml(c.projeto)}</td><td class="mono">${formatBRL(c.valor)}</td>${rowActions('Variavel', c)}</tr>
-      `).join('') : `<tr><td colspan="4" class="text-secondary">Nenhum custo variável cadastrado ainda.</td></tr>`}
+      <thead><tr><th>Descrição</th><th>Projeto vinculado</th><th>Data</th><th>Valor</th><th class="hide-app"></th></tr></thead>
+      <tbody id="custos-var-lista"><tr><td colspan="5" class="text-secondary">Carregando...</td></tr></tbody>
     </table>
   </div>
-  `;
-  },
+  `,
 },
 
 {
