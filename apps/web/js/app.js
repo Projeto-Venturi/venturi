@@ -210,6 +210,8 @@ function render() {
   // Lucide icons are inserted as <i data-lucide="..."> placeholders; this
   // swaps every one currently in the DOM for its real inline SVG.
   if (window.lucide) lucide.createIcons();
+  // Páginas que buscam dados na API depois de desenhadas
+  if (page.aoAbrir) page.aoAbrir(params);
 }
 
 // ---------------- Avisos e ações simples do protótipo ----------------
@@ -274,6 +276,7 @@ function mensagemCampo(el) {
   const rotulo = el.closest('.field')?.querySelector('.field-label')?.textContent || 'este campo';
   if (el.validity.valueMissing) return el.type === 'checkbox' ? 'Aceite os termos de uso para continuar.' : `Preencha o campo "${rotulo}".`;
   if (el.validity.typeMismatch && el.type === 'email') return 'Informe um e-mail válido.';
+  if (el.validity.typeMismatch && el.type === 'url') return 'Informe um link válido, começando com https://';
   if (el.validity.tooShort && el.type === 'password') return `A senha precisa ter pelo menos ${el.minLength} caracteres.`;
   return el.validationMessage;
 }
@@ -568,7 +571,68 @@ function confirmDeleteAccount() {
 }
 function closeDeleteModal() {
   const overlay = document.getElementById('delete-modal-overlay');
-  if (overlay) overlay.style.display = 'none';
+  if (!overlay) return;
+  overlay.style.display = 'none';
+  const form = overlay.querySelector('form');
+  if (form) { form.reset(); document.getElementById('excluir-erro').hidden = true; }
+}
+
+// ---------------- Configurações: dados reais da conta ----------------
+// Chamado pelo render() ao abrir /configuracoes (aoAbrir da página).
+async function carregarConfiguracoes() {
+  const preencher = (u) => {
+    const f = document.getElementById('config-dados');
+    if (!f || !u) return;
+    f.elements.nome.value = u.nome || '';
+    f.elements.nicho.value = u.nicho || '';
+    f.elements.avatar_url.value = u.avatar_url || '';
+  };
+  preencher(VenturiAPI.usuarioSalvo()); // mostra na hora o que já está guardado
+  preencher(await VenturiAPI.usuarioAtual());
+
+  try {
+    const { plano, limites, uso } = await VenturiAPI.plano();
+    const titulo = document.getElementById('plano-titulo');
+    if (!titulo) return; // a pessoa já saiu da tela
+    titulo.textContent = 'Plano atual: ' + (plano === 'free' ? 'Free' : 'Pro');
+    const projetos = limites.projetosAtivos === null ? `${uso.projetosAtivos} projetos ativos`
+      : `${uso.projetosAtivos} de ${limites.projetosAtivos} projetos ativos`;
+    document.getElementById('plano-uso').textContent =
+      `${uso.iaHoje} de ${limites.iaPorDia} mensagens de IA usadas hoje · ${projetos}`;
+    document.getElementById('plano-barra').style.width = Math.min(100, Math.round(uso.iaHoje / limites.iaPorDia * 100)) + '%';
+  } catch (e) {
+    const el = document.getElementById('plano-uso');
+    if (el) el.textContent = e.message;
+  }
+}
+
+function salvarPerfil(ev) {
+  return enviarForm(ev, 'perfil-erro', async (f) => {
+    await VenturiAPI.atualizarPerfil({
+      nome: f.nome.value.trim(),
+      nicho: f.nicho.value.trim() || null,
+      avatar_url: f.avatar_url.value.trim() || null,
+    });
+    atualizarAvatar();
+    aviso('Dados salvos');
+  });
+}
+
+function trocarSenha(ev) {
+  return enviarForm(ev, 'senha-erro', async (f) => {
+    if (f.novaSenha.value !== f.novaSenha2.value) throw new Error('As duas senhas novas não são iguais.');
+    await VenturiAPI.trocarSenha(f.senhaAtual.value, f.novaSenha.value);
+    ev.target.reset();
+    aviso('Senha alterada');
+  });
+}
+
+function excluirConta(ev) {
+  return enviarForm(ev, 'excluir-erro', async (f) => {
+    await VenturiAPI.excluirConta(f.senha.value);
+    location.hash = '#/';
+    aviso('Sua conta foi excluída');
+  });
 }
 
 // ---------------- Generic create pop-up (novo projeto / nova tarefa / novo tópico / ...) ----------------
@@ -1224,6 +1288,7 @@ function init() {
     scrollToConfigSection, aviso, perguntarIA, enviarMensagem, entrar, criarConta, sair, gerarTextoProposta,
     toggleEditPlanilha, cancelarPlanilha, salvarPlanilha, recalcFluxo, recalcDre, recalcMetas, recalcMarketing,
     toggleNovaPlanilhaCustom, criarPlanilhaCustom, excluirPlanilhaCustom,
+    carregarConfiguracoes, salvarPerfil, trocarSenha, excluirConta,
   };
 
   // Enter envia na Venturi IA e nas mensagens diretas

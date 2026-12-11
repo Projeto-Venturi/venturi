@@ -106,5 +106,31 @@ const VenturiAPI = (function () {
     try { return JSON.parse(localStorage.getItem(K_USUARIO)); } catch (e) { return null; }
   }
 
-  return { api, cadastrar, entrar, sair, usuarioAtual, usuarioSalvo, logado: () => !!localStorage.getItem(K_REFRESH) };
+  // ----- Conta (tela de Configurações) -----
+
+  // atualizarPerfil({ nome, nicho, avatar_url }) — manda só o que mudou
+  async function atualizarPerfil(campos) {
+    return guardarUsuario((await api('/auth/me', { metodo: 'PATCH', corpo: campos })).usuario);
+  }
+
+  // Troca a senha. A API encerra a sessão nos outros aparelhos e devolve tokens novos para este.
+  async function trocarSenha(senhaAtual, novaSenha) {
+    salvar(await api('/auth/me/senha', { metodo: 'PATCH', corpo: { senhaAtual, novaSenha, plataforma: PLATAFORMA } }));
+  }
+
+  // Exclui a conta de vez (pede a senha) e limpa a sessão
+  async function excluirConta(senha) {
+    await api('/auth/me', { metodo: 'DELETE', corpo: { senha } });
+    limpar();
+  }
+
+  // { plano, limites, uso } — limites null = ilimitado
+  async function plano() {
+    return api('/auth/me/plano');
+  }
+
+  return {
+    api, cadastrar, entrar, sair, usuarioAtual, usuarioSalvo, logado: () => !!localStorage.getItem(K_REFRESH),
+    atualizarPerfil, trocarSenha, excluirConta, plano,
+  };
 })();
