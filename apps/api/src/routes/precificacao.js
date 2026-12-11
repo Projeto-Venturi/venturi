@@ -80,9 +80,10 @@ export function rotasPrecificacao({ pool, jwtSecret }) {
   // GET /precificacao/resumo  (?mes=AAAA-MM, padrão: mês atual)
   // → { custo_fixo_mensal, custos_variaveis_mes, custo_hora, config }: os campos "(auto)" da calculadora
   router.get('/precificacao/resumo', auth, async (req, res) => {
-    const hoje = new Date();
-    const mes = req.query.mes ? String(req.query.mes)
-      : `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+    // O mês atual vem do banco, no mesmo fuso das datas gravadas. Com new Date() o servidor
+    // (em UTC) acharia que já é o mês seguinte no último dia do mês depois das 21h.
+    let mes = req.query.mes ? String(req.query.mes) : null;
+    if (!mes) [[{ mes }]] = await pool.query("SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m') AS mes");
     const [inicio, fim] = intervaloDoMes(mes);
 
     const [config, cfm] = await Promise.all([buscarConfig(req.usuarioId), buscarCfm(req.usuarioId)]);
