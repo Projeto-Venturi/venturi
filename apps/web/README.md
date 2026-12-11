@@ -22,8 +22,9 @@ Para usar a API rodando no seu computador, veja o comentário no topo de `js/ven
 | `css/base.css`, `css/layout.css`, `css/components.css` | Estilos gerais, estrutura das telas e componentes (botões, cards, campos...) |
 | `js/vendor/lucide.js` | Ícones [Lucide](https://lucide.dev) |
 | `js/platform.js` | Descobre a plataforma (web, desktop ou app) |
-| `js/venturi-api.js` | Fala com a API: login, cadastro, tokens e renovação da sessão |
+| `js/venturi-api.js` | Fala com a API: login, cadastro, tokens e renovação da sessão. `publico()` chama sem login |
 | `js/pages.js` | Dados de exemplo e o HTML de cada tela (`PAGES`) |
+| `js/precificacao.js` | Módulo de Precificação: custos, calculadora, propostas, funil e página pública, usando a API |
 | `js/app.js` | Roteador (`#/rota`), navbar e sidebar, login/cadastro e ações das telas |
 | `js/embed.js` | Conversa com a apresentação quando o app está dentro de uma moldura |
 | `apresentacao/index.html` | Moldura que mostra o app como Web, Desktop e App lado a lado (para apresentar) |

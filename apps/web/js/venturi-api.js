@@ -48,6 +48,7 @@ const VenturiAPI = (function () {
   function falhou(r) {
     const e = new Error((r.dados && r.dados.erro) || 'Não foi possível falar com o servidor.');
     e.status = r.status;
+    e.codigo = r.dados && r.dados.codigo; // ex.: "limite_plano" quando o plano Free não deixa
     return e;
   }
 
@@ -106,6 +107,14 @@ const VenturiAPI = (function () {
     try { return JSON.parse(localStorage.getItem(K_USUARIO)); } catch (e) { return null; }
   }
 
+  // Chamada SEM login, para as páginas públicas (ex.: o cliente abrindo o link da proposta):
+  // publico('/publico/propostas/' + token), publico(caminho, { metodo: 'POST', corpo: {...} })
+  async function publico(caminho, opcoes = {}) {
+    const r = await bruto(caminho, opcoes);
+    if (!r.ok) throw falhou(r);
+    return r.dados;
+  }
+
   // ----- Conta (tela de Configurações) -----
 
   // atualizarPerfil({ nome, nicho, avatar_url }) — manda só o que mudou
@@ -138,7 +147,7 @@ const VenturiAPI = (function () {
   }
 
   return {
-    api, cadastrar, entrar, sair, usuarioAtual, usuarioSalvo, logado: () => !!localStorage.getItem(K_REFRESH),
+    api, publico, cadastrar, entrar, sair, usuarioAtual, usuarioSalvo, logado: () => !!localStorage.getItem(K_REFRESH),
     atualizarPerfil, trocarSenha, excluirConta, plano, mudarPlano,
   };
 })();
