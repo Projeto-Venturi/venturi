@@ -7,8 +7,9 @@ Resultado em 11/12/2026. Para rodar os testes automáticos, dentro de `apps/api`
 | Fórmulas da calculadora | `test/precificacao.test.js` | 12 | 12 passaram |
 | Rotas da API (casos de erro) | `test/rotas-precificacao.test.js` | 22 | 22 passaram |
 | Telas no navegador | Chrome, com uma API simulada (fora do repositório) | 101 verificações | todas passaram |
-| PDF | Chrome e Edge | 13 verificações em cada | todas passaram |
-| SQL no MySQL de verdade | banco local ou da escola | - | **pendente** |
+| PDF | Chrome e Edge | 14 verificações em cada | todas passaram |
+| Todas as telas do app nas 3 plataformas | Chrome (web, desktop e app) | 21 telas × 3 | abriram sem erro de JavaScript |
+| SQL no MySQL de verdade | banco local ou da escola | - | **pendente** (o PC só tem o Workbench, sem o servidor MySQL) |
 
 Os testes das rotas usam um banco simulado: conferem as regras de cada rota (status, mensagens e se toda
 consulta filtra pelo usuário logado), mas não o SQL rodando no MySQL. Isso ainda precisa ser feito com a
@@ -69,4 +70,4 @@ migração 002 aplicada.
 | Funil | 5 colunas com soma, taxa de conversão, filtros, nova proposta, item da calculadora, select de status no app, limites do Free | 19 de 19 |
 | Editor | carregar, itens editáveis, total ao vivo, salvar, erro de item, item da calculadora, copiar link (marca enviada), aviso de que o cliente vê a mudança, validade em dd/mm/aaaa, novo link, somente leitura quando aceita, excluir | 27 de 27 |
 | Página pública | sem login, visualizada ao abrir, aceitar, recusar com motivo, rascunho e token inválido, marca do Free, celular | 16 de 16 |
-| PDF (Chrome e Edge) | só a proposta no papel, sem botões e menus, nome do arquivo, `?imprimir=1`, não muda o status, modo escuro, 2 páginas sem cortar linha | 13 de 13 em cada |
+| PDF (Chrome e Edge) | só a proposta no papel, condições (validade), sem botões e menus, nome do arquivo, `?imprimir=1`, não muda o status, modo escuro, 2 páginas sem cortar linha | 14 de 14 em cada |
