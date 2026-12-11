@@ -95,6 +95,7 @@ Os erros viram `Error` com a mensagem da API: `catch (e) { Venturi.aviso(e.messa
 
 Precisa da migração `database/migrations/002_precificacao.sql`. Todas as rotas abaixo exigem login (Bearer), menos as de `/publico`.
 As fórmulas estão em [`src/lib/precificacao.js`](src/lib/precificacao.js) e são testadas com `npm test` (dentro de `apps/api`).
+Explicação das fórmulas, com o exemplo numérico: [`docs/precificacao-formulas.md`](docs/precificacao-formulas.md).
 Valores em dinheiro vão e voltam como número (`150.5`), com no máximo 2 casas. Datas como `AAAA-MM-DD`, meses como `AAAA-MM`.
 
 ### Custos
