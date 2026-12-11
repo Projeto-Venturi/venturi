@@ -46,17 +46,6 @@ const PROPOSTAS_DETALHE = {
   '6': { cliente: 'Loja Boa Vista', email: 'contato@lojaboavista.com' },
 };
 
-// Custos — compartilhado entre a página de Custos (onde são editados) e a
-// Calculadora, que soma esses valores nos campos "(auto)".
-const CUSTOS_FIXOS = [
-  { id: 'f1', desc: 'Assinatura de software', categoria: 'Ferramentas', recorrencia: 'Mensal', valor: 180 },
-  { id: 'f2', desc: 'Internet e telefone', categoria: 'Infra', recorrencia: 'Mensal', valor: 220 },
-  { id: 'f3', desc: 'Contador', categoria: 'Serviços', recorrencia: 'Mensal', valor: 250 },
-];
-const CUSTOS_VARIAVEIS = [
-  { id: 'v1', desc: 'Banco de imagens', projeto: 'Identidade Visual · Ana Ferreira', valor: 90 },
-];
-
 function formatBRL(n) {
   return 'R$ ' + Number(n || 0).toLocaleString('pt-BR');
 }
@@ -842,21 +831,39 @@ const PAGES = [
 // ===================== 5. MÓDULO PRECIFICAÇÃO =====================
 {
   path: '/precificacao/calculadora', section: '5. Precificação', title: 'Calculadora', access: 'Funcionalidade completa', chrome: 'app', module: 'precificacao',
+  aoAbrir: () => Precificacao.abrirCalculadora(), // resumo dos custos e configuração vêm da API
   render: () => {
-    const tiers = (min, ideal, premium, idPrefix) => `
+    // As 3 faixas de preço. O cálculo é feito na API (POST /precificacao/calcular).
+    const tiers = (tipo) => `
       <div class="stack" style="flex:1; min-width:280px; gap:var(--spacing-3);">
-        <div class="card" style="border-left:3px solid var(--color-text-secondary-auto);"><div class="t-label text-secondary">MÍNIMO</div><div class="t-h2"${idPrefix ? ` id="${idPrefix}-min"` : ''}>${min}</div></div>
-        <div class="card" style="border-left:3px solid var(--color-accent-auto); box-shadow:var(--shadow-brand);"><div class="t-label" style="color:var(--color-accent-auto);">IDEAL</div><div class="t-h2"${idPrefix ? ` id="${idPrefix}-ideal"` : ''}>${ideal}</div></div>
-        <div class="card" style="border-left:3px solid var(--color-brand-matcha);"><div class="t-label text-secondary">PREMIUM</div><div class="t-h2"${idPrefix ? ` id="${idPrefix}-premium"` : ''}>${premium}</div></div>
+        <div class="card" style="border-left:3px solid var(--color-text-secondary-auto);"><div class="t-label text-secondary">MÍNIMO</div><div class="t-h2" id="calc-${tipo}-tier-min">—</div><div class="t-caption text-secondary">Paga os custos e o imposto, sem lucro</div></div>
+        <div class="card" style="border-left:3px solid var(--color-accent-auto); box-shadow:var(--shadow-brand);"><div class="t-label" style="color:var(--color-accent-auto);">IDEAL</div><div class="t-h2" id="calc-${tipo}-tier-ideal">—</div><div class="t-caption text-secondary">Com a sua margem de lucro</div></div>
+        <div class="card" style="border-left:3px solid var(--color-brand-matcha);"><div class="t-label text-secondary">PREMIUM</div><div class="t-h2" id="calc-${tipo}-tier-premium">—</div><div class="t-caption text-secondary">Ideal + 30%</div></div>
+        <div class="t-caption text-secondary" id="calc-${tipo}-info" aria-live="polite"></div>
+        <button type="button" class="btn btn-secondary" id="calc-${tipo}-usar" hidden onclick="Precificacao.usarNaProposta('${tipo}')">${ic('file-plus', {size:16})} Usar na proposta</button>
       </div>`;
-    const totalFixo = CUSTOS_FIXOS.reduce((s, c) => s + Number(c.valor || 0), 0);
-    const semCustos = CUSTOS_FIXOS.length === 0 && CUSTOS_VARIAVEIS.length === 0;
+    const margem = (tipo) => `<label class="field"><span class="field-label">Margem de lucro (%)</span><input class="input calc-margem" inputmode="decimal" id="calc-${tipo}-margem" placeholder="Ex.: 30"></label>`;
+    const auto = (rotulo, id) => `<label class="field"><span class="field-label">${rotulo} (auto)</span><input class="input" id="${id}" value="..." readonly></label>`;
+    const calcular = (tipo) => `<button type="button" class="btn btn-primary btn-block" onclick="Precificacao.calcular('${tipo}')">${ic('calculator', {size:16})} Calcular</button>`;
     return `
     ${meta('/app/precificacao/calculadora', 'Funcionalidade completa')}
     <div class="page-header"><div><div class="t-h3"><span class="hide-app">Calculadora de Precificação</span><span class="only-app">Calculadora rápida</span></div><div class="page-sub">Baseada nos custos que você já cadastrou</div></div></div>
     <div class="card" style="background:var(--color-info-bg-auto); border-color:transparent; margin-bottom:var(--spacing-5);">
-      <div class="row" style="gap:8px;">${ic('info', {size:16})}<span class="t-caption">${semCustos ? 'Ainda não cadastrou nenhum custo?' : 'Precisa editar seus custos?'} <a href="#/precificacao/custos">Clique aqui</a></span></div>
+      <div class="row" style="gap:8px;">${ic('info', {size:16})}<span class="t-caption">Precisa editar seus custos? <a href="#/precificacao/custos">Clique aqui</a></span></div>
     </div>
+
+    <div class="card hide-app" style="margin-bottom:var(--spacing-5);">
+      <div class="card-title">Sua configuração</div>
+      <p class="t-caption text-secondary" style="margin-bottom:var(--spacing-3);">Usada em todos os cálculos. O custo da hora = (custos fixos do mês + pró-labore) ÷ horas produtivas.</p>
+      <form class="row" style="gap:var(--spacing-3); flex-wrap:wrap; align-items:flex-end;" onsubmit="event.preventDefault(); Precificacao.salvarConfig()">
+        <label class="field" style="flex:1; min-width:150px;"><span class="field-label">Pró-labore (R$/mês)</span><input class="input" inputmode="decimal" id="config-pro-labore" placeholder="Ex.: 3.000,00"></label>
+        <label class="field" style="flex:1; min-width:150px;"><span class="field-label">Horas produtivas no mês</span><input class="input" inputmode="numeric" id="config-horas" placeholder="Ex.: 120"></label>
+        <label class="field" style="flex:1; min-width:150px;"><span class="field-label">Imposto (%)</span><input class="input" inputmode="decimal" id="config-imposto" placeholder="Ex.: 6"></label>
+        <label class="field" style="flex:1; min-width:150px;"><span class="field-label">Margem padrão (%)</span><input class="input" inputmode="decimal" id="config-margem" placeholder="Ex.: 30"></label>
+        <button type="submit" class="btn btn-secondary" style="margin-bottom:var(--spacing-4);">Salvar</button>
+      </form>
+    </div>
+
     <div class="tabs hide-app" role="tablist" aria-label="Tipo de cobrança">
       <button type="button" class="tab active" role="tab" aria-selected="true" aria-controls="calc-hora" onclick="Venturi.showTab(this,'calc-hora')">Por hora</button>
       <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="calc-servico" onclick="Venturi.showTab(this,'calc-servico')">Por serviço completo</button>
@@ -866,46 +873,50 @@ const PAGES = [
     <div data-tab-panel="calc-hora" id="calc-hora" role="tabpanel">
       <div class="row" style="gap:var(--spacing-6); flex-wrap:wrap; align-items:flex-start;">
         <div class="card" style="flex:1; min-width:280px;">
-          <label class="field"><span class="field-label">Custos fixos mensais (auto)</span><input class="input" value="${formatBRL(totalFixo)}" readonly></label>
-          <label class="field"><span class="field-label">Horas disponíveis no mês</span><input class="input" id="calc-hora-horas" value="120"></label>
-          <label class="field"><span class="field-label">Margem de lucro</span><input class="input" id="calc-hora-margem" value="30%"></label>
-          <button type="button" class="btn btn-primary btn-block" onclick="Venturi.calcularHora()">${ic('calculator', {size:16})} Calcular</button>
+          ${auto('Custos fixos mensais', 'calc-auto-cfm')}
+          ${auto('Custo da sua hora', 'calc-auto-ch')}
+          ${margem('hora')}
+          ${calcular('hora')}
           <div class="card" style="background:var(--color-info-bg-auto); border-color:transparent; margin-top:var(--spacing-3);">
             <div class="row" style="gap:8px;">${ic('sparkles', {size:16})}<span class="t-caption">Sugestão da IA: no seu nicho (design), margens de 35 a 45% são comuns.</span></div>
           </div>
         </div>
-        ${tiers('R$ 65/h', 'R$ 85/h', 'R$ 110/h', 'calc-hora-tier')}
+        ${tiers('hora')}
       </div>
     </div>
 
     <div data-tab-panel="calc-servico" id="calc-servico" role="tabpanel" style="display:none;">
       <div class="row" style="gap:var(--spacing-6); flex-wrap:wrap; align-items:flex-start;">
         <div class="card" style="flex:1; min-width:280px;">
-          <label class="field"><span class="field-label">Custo estimado do serviço (auto)</span><input class="input" value="R$ 900,00" readonly></label>
-          <label class="field"><span class="field-label">Prazo de entrega (dias)</span><input class="input" id="calc-servico-prazo" value="15"></label>
-          <label class="field"><span class="field-label">Margem de lucro</span><input class="input" id="calc-servico-margem" value="35%"></label>
-          <button type="button" class="btn btn-primary btn-block" onclick="Venturi.calcularServico()">${ic('calculator', {size:16})} Calcular</button>
+          ${auto('Custo da sua hora', 'calc-auto-ch-servico')}
+          <label class="field"><span class="field-label">Horas estimadas de trabalho</span><input class="input" inputmode="decimal" id="calc-servico-horas" placeholder="Ex.: 20"></label>
+          <label class="field"><span class="field-label">Projeto (soma os custos variáveis dele)</span><select class="input" id="calc-servico-projeto"><option value="">Nenhum</option></select></label>
+          <label class="field"><span class="field-label">Outros custos do serviço (R$)</span><input class="input" inputmode="decimal" id="calc-servico-extras" placeholder="0,00"></label>
+          <label class="field"><span class="field-label">Prazo de entrega (dias)</span><input class="input" inputmode="numeric" id="calc-servico-prazo" placeholder="Ex.: 15"></label>
+          ${margem('servico')}
+          ${calcular('servico')}
           <div class="card" style="background:var(--color-info-bg-auto); border-color:transparent; margin-top:var(--spacing-3);">
-            <div class="row" style="gap:8px;">${ic('sparkles', {size:16})}<span class="t-caption">Sugestão da IA: prazos curtos (menos de 7 dias) suportam até 15% a mais de margem.</span></div>
+            <div class="row" style="gap:8px;">${ic('sparkles', {size:16})}<span class="t-caption">Prazo com menos de 7 dias soma 15% no ideal e no premium (taxa de urgência).</span></div>
           </div>
         </div>
-        ${tiers('R$ 1.200', 'R$ 1.850', 'R$ 2.400', 'calc-servico-tier')}
+        ${tiers('servico')}
       </div>
     </div>
 
     <div data-tab-panel="calc-produto" id="calc-produto" role="tabpanel" style="display:none;">
       <div class="row" style="gap:var(--spacing-6); flex-wrap:wrap; align-items:flex-start;">
         <div class="card" style="flex:1; min-width:280px;">
-          <p class="text-secondary t-caption" style="margin-bottom:var(--spacing-3);">Esses custos variam de produto pra produto — ajuste aqui na hora, sem precisar editar em Custos.</p>
-          <label class="field"><span class="field-label">Custo de material</span><input class="input" type="number" min="0" step="0.01" id="calc-produto-material" value="40"></label>
-          <label class="field"><span class="field-label">Custo de produção</span><input class="input" type="number" min="0" step="0.01" id="calc-produto-producao" value="25"></label>
-          <label class="field"><span class="field-label">Margem de lucro</span><input class="input" id="calc-produto-margem" value="40%"></label>
-          <button type="button" class="btn btn-primary btn-block" onclick="Venturi.calcularProduto()">${ic('calculator', {size:16})} Calcular</button>
+          <p class="text-secondary t-caption" style="margin-bottom:var(--spacing-3);">Custos de uma unidade. Esses valores variam de produto para produto: ajuste aqui na hora, sem precisar editar em Custos.</p>
+          <label class="field"><span class="field-label">Custo de material (R$)</span><input class="input" inputmode="decimal" id="calc-produto-material" placeholder="0,00"></label>
+          <label class="field"><span class="field-label">Outros custos diretos (embalagem, frete...) (R$)</span><input class="input" inputmode="decimal" id="calc-produto-outros" placeholder="0,00"></label>
+          <label class="field"><span class="field-label">Tempo de produção (minutos)</span><input class="input" inputmode="decimal" id="calc-produto-minutos" placeholder="Ex.: 30"></label>
+          ${margem('produto')}
+          ${calcular('produto')}
           <div class="card" style="background:var(--color-info-bg-auto); border-color:transparent; margin-top:var(--spacing-3);">
             <div class="row" style="gap:8px;">${ic('sparkles', {size:16})}<span class="t-caption">Sugestão da IA: produtos físicos no seu nicho vendem bem com margem de 40 a 60%.</span></div>
           </div>
         </div>
-        ${tiers('R$ 91', 'R$ 130', 'R$ 175', 'calc-produto-tier')}
+        ${tiers('produto')}
       </div>
     </div>
     `;

@@ -32,9 +32,9 @@ const Precificacao = (function () {
     return Number.isFinite(n) ? n : NaN;
   }
 
-  // Número para um campo de texto: 1234.5 → "1234,50" (vazio se não tiver valor)
+  // Número para um campo de texto: 1234.5 → "1.234,50" (vazio se não tiver valor)
   function numeroCampo(n) {
-    return n == null || n === '' ? '' : Number(n).toFixed(2).replace('.', ',');
+    return n == null || n === '' ? '' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   // Data para mostrar: "2026-12-11" ou "2026-12-11T15:00:00Z" → "11/12/2026"
@@ -232,7 +232,121 @@ const Precificacao = (function () {
     }
   }
 
+  // ============================================================
+  // CALCULADORA (/precificacao/calculadora)
+  // ============================================================
+  const NOME_ITEM = { hora: 'Hora de trabalho', servico: 'Serviço', produto: 'Produto (unidade)' };
+  const calc = { resumo: null, ultimo: {} };
+  // Item que a calculadora manda para a proposta (lido pelo funil e pelo editor)
+  const CHAVE_ITEM = 'venturi-item-proposta';
+
+  async function abrirCalculadora() {
+    calc.ultimo = {};
+    try {
+      const [resumo, projetos] = await Promise.all([
+        VenturiAPI.api('/precificacao/resumo'),
+        VenturiAPI.api('/projetos').catch(() => ({ projetos: [] })),
+      ]);
+      calc.resumo = resumo;
+      mostrarResumo(true);
+      const select = el('calc-servico-projeto');
+      if (select) {
+        select.innerHTML = '<option value="">Nenhum</option>' +
+          projetos.projetos.map((p) => `<option value="${esc(p.id)}">${esc(p.titulo)}</option>`).join('');
+      }
+    } catch (e) {
+      aviso(e.message);
+    }
+  }
+
+  // Preenche os campos "(auto)" e a configuração. Na primeira vez, põe a margem padrão nas abas.
+  function mostrarResumo(primeiraVez) {
+    const r = calc.resumo;
+    if (!el('calc-auto-cfm')) return; // a pessoa já saiu da tela
+    el('calc-auto-cfm').value = brl(r.custo_fixo_mensal);
+    el('calc-auto-ch').value = brl(r.custo_hora) + '/h';
+    el('calc-auto-ch-servico').value = brl(r.custo_hora) + '/h';
+    el('config-pro-labore').value = numeroCampo(r.config.pro_labore);
+    el('config-horas').value = r.config.horas_mes;
+    el('config-imposto').value = String(r.config.imposto_pct).replace('.', ',');
+    el('config-margem').value = String(r.config.margem_pct).replace('.', ',');
+    if (primeiraVez) {
+      document.querySelectorAll('.calc-margem').forEach((campo) => { if (!campo.value) campo.value = el('config-margem').value; });
+    }
+  }
+
+  async function salvarConfig() {
+    try {
+      await VenturiAPI.api('/precificacao/config', {
+        metodo: 'PUT',
+        corpo: {
+          pro_labore: lerNumero(el('config-pro-labore').value),
+          horas_mes: lerNumero(el('config-horas').value),
+          imposto_pct: lerNumero(el('config-imposto').value),
+          margem_pct: lerNumero(el('config-margem').value),
+        },
+      });
+      calc.resumo = await VenturiAPI.api('/precificacao/resumo');
+      mostrarResumo(false);
+      aviso('Configuração salva');
+    } catch (e) {
+      avisarErro(e);
+    }
+  }
+
+  // Campo opcional: vazio não vai para a API
+  function campoOpcional(corpo, nome, id) {
+    const v = lerNumero(el(id).value);
+    if (v !== null) corpo[nome] = v;
+  }
+
+  async function calcular(tipo) {
+    const corpo = { tipo };
+    campoOpcional(corpo, 'margem_pct', `calc-${tipo}-margem`);
+    if (tipo === 'servico') {
+      corpo.horas = lerNumero(el('calc-servico-horas').value);
+      if (el('calc-servico-projeto').value) corpo.projeto_id = el('calc-servico-projeto').value;
+      campoOpcional(corpo, 'custos_extras', 'calc-servico-extras');
+      campoOpcional(corpo, 'prazo_dias', 'calc-servico-prazo');
+    } else if (tipo === 'produto') {
+      campoOpcional(corpo, 'material', 'calc-produto-material');
+      campoOpcional(corpo, 'outros', 'calc-produto-outros');
+      campoOpcional(corpo, 'minutos', 'calc-produto-minutos');
+    }
+    try {
+      const r = await VenturiAPI.api('/precificacao/calcular', { metodo: 'POST', corpo });
+      calc.ultimo[tipo] = r;
+      mostrarFaixas(tipo, r);
+    } catch (e) {
+      avisarErro(e);
+    }
+  }
+
+  function mostrarFaixas(tipo, r) {
+    const sufixo = tipo === 'hora' ? '/h' : '';
+    el(`calc-${tipo}-tier-min`).textContent = brl(r.faixas.minimo) + sufixo;
+    el(`calc-${tipo}-tier-ideal`).textContent = brl(r.faixas.ideal) + sufixo;
+    el(`calc-${tipo}-tier-premium`).textContent = brl(r.faixas.premium) + sufixo;
+    const d = r.detalhes;
+    let info = `Custo base: ${brl(r.custo_base)}${sufixo} · imposto ${d.imposto_pct}% · margem ${d.margem_pct}%`;
+    if (tipo === 'servico' && d.custos_variaveis_projeto) info += ` · custos do projeto: ${brl(d.custos_variaveis_projeto)}`;
+    if (tipo === 'servico' && d.urgente) info += ' · prazo curto: +15% no ideal e no premium';
+    if (tipo === 'produto') info += ` · mão de obra: ${brl(d.mao_de_obra)}`;
+    el(`calc-${tipo}-info`).textContent = info;
+    el(`calc-${tipo}-usar`).hidden = false;
+  }
+
+  // Leva o preço Ideal como item de proposta: guarda o item e abre o funil, que cria a proposta com ele
+  function usarNaProposta(tipo) {
+    const r = calc.ultimo[tipo];
+    if (!r) return;
+    sessionStorage.setItem(CHAVE_ITEM, JSON.stringify({ descricao: NOME_ITEM[tipo], quantidade: 1, valor_unitario: r.faixas.ideal }));
+    location.hash = '#/precificacao/propostas?usar=1';
+  }
+
   return {
+    // calculadora
+    abrirCalculadora, salvarConfig, calcular, usarNaProposta,
     // custos
     abrirCustos, carregarVariaveis, novoCusto, editarCusto, excluirCusto,
     // utilitários (usados também pelas telas em pages.js)

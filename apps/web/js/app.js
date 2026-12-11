@@ -716,56 +716,6 @@ function closeFormModal() {
   formModalOnSubmit = null;
 }
 
-// ---------------- Calculadora: recalcular as 3 faixas de preço ----------------
-// Os campos "(auto)" continuam vindo de Custos; os demais o usuário pode ajustar
-// na hora e clicar em Calcular pra ver o Mínimo/Ideal/Premium refletir a mudança.
-function parseBRL(str) {
-  if (!str) return 0;
-  const digits = String(str).replace(/[^\d,]/g, '');
-  return parseFloat(digits.replace(',', '.')) || 0;
-}
-
-function calcularHora() {
-  const custosFixos = parseBRL(document.querySelector('#calc-hora input[readonly]').value);
-  const horas = Number(document.getElementById('calc-hora-horas').value) || 1;
-  const margem = parseFloat(document.getElementById('calc-hora-margem').value) || 0;
-  // Custos fixos ÷ horas por si só rende poucos reais/hora (é só a fatia de
-  // ferramentas do preço) — soma-se um valor-base de trabalho pra chegar a uma
-  // hora que também remunere o tempo do solo founder, não só as ferramentas.
-  const valorBaseTrabalho = 55;
-  const custoBase = valorBaseTrabalho + (custosFixos / horas);
-  const minimo = custoBase * 1.05;
-  const ideal = custoBase * (1 + margem / 100);
-  const premium = ideal * 1.3;
-  document.getElementById('calc-hora-tier-min').textContent = formatBRL(Math.round(minimo)) + '/h';
-  document.getElementById('calc-hora-tier-ideal').textContent = formatBRL(Math.round(ideal)) + '/h';
-  document.getElementById('calc-hora-tier-premium').textContent = formatBRL(Math.round(premium)) + '/h';
-}
-
-function calcularServico() {
-  const custoServico = parseBRL(document.querySelector('#calc-servico input[readonly]').value);
-  const margem = parseFloat(document.getElementById('calc-servico-margem').value) || 0;
-  const minimo = custoServico * 1.15;
-  const ideal = custoServico * (1 + margem / 100);
-  const premium = ideal * 1.3;
-  document.getElementById('calc-servico-tier-min').textContent = formatBRL(Math.round(minimo));
-  document.getElementById('calc-servico-tier-ideal').textContent = formatBRL(Math.round(ideal));
-  document.getElementById('calc-servico-tier-premium').textContent = formatBRL(Math.round(premium));
-}
-
-function calcularProduto() {
-  const material = Number(document.getElementById('calc-produto-material').value) || 0;
-  const producao = Number(document.getElementById('calc-produto-producao').value) || 0;
-  const margem = parseFloat(document.getElementById('calc-produto-margem').value) || 0;
-  const custoTotal = material + producao;
-  const minimo = custoTotal * 1.15;
-  const ideal = custoTotal * (1 + margem / 100);
-  const premium = ideal * 1.3;
-  document.getElementById('calc-produto-tier-min').textContent = formatBRL(Math.round(minimo));
-  document.getElementById('calc-produto-tier-ideal').textContent = formatBRL(Math.round(ideal));
-  document.getElementById('calc-produto-tier-premium').textContent = formatBRL(Math.round(premium));
-}
-
 // ---------------- Tópico individual: comentários (responder / curtir / editar / excluir) ----------------
 function renderComment(c) {
   const actions = `
@@ -1274,7 +1224,7 @@ function init() {
     openAI, closeAI, toggleDark, showTab, toggleFaq, setProjView, selectChip, filterFeed,
     openConversation, confirmDeleteAccount, closeDeleteModal, openFormModal, closeFormModal, submitFormModal,
     toggleAttachMenu, openPollModal, respondPoll, openFileAttach, handleFileAttach, openShareContactModal,
-    calcularHora, calcularServico, calcularProduto, enviarResposta,
+    enviarResposta,
     toggleReplyBox, enviarRespostaComentario, toggleLikeComment, editComment, deleteComment,
     scrollToConfigSection, aviso, perguntarIA, enviarMensagem, entrar, criarConta, sair, gerarTextoProposta,
     toggleEditPlanilha, cancelarPlanilha, salvarPlanilha, recalcFluxo, recalcDre, recalcMetas, recalcMarketing,
