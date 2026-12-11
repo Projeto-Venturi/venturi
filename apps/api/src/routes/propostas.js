@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { autenticar } from '../middleware/autenticar.js';
 import {
-  totalProposta, taxaConversao, podeMudarStatus, statusFinal, validaAte, STATUS_PROPOSTA, TRANSICOES,
+  totalProposta, taxaConversao, podeMudarStatus, statusFinal, STATUS_PROPOSTA, TRANSICOES,
 } from '../lib/precificacao.js';
 import {
   texto, tem, falhar, lerDinheiro, lerNumero, intervaloDoMes, comNumeros, tratarErroValidacao,
@@ -16,6 +16,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_ITENS = 50;
 const DECIMAIS_PROPOSTA = ['valor_total'];
 const DECIMAIS_ITEM = ['quantidade', 'valor_unitario', 'valor_total'];
+
+// Validade calculada pelo MySQL, no mesmo formato e fuso das outras datas ("2026-12-26 14:14:38").
+// Também usado em publico.js.
+export const SQL_VALIDADE = `DATE_FORMAT(DATE_ADD(p.enviada_em, INTERVAL p.validade_dias DAY), '%Y-%m-%d %H:%i:%s') AS valida_ate,
+  (p.status IN ('enviada', 'visualizada') AND NOW() > DATE_ADD(p.enviada_em, INTERVAL p.validade_dias DAY)) AS vencida`;
 
 // Token do link público: 16 bytes aleatórios = 32 caracteres hexadecimais (CHAR(32) no banco)
 export const gerarTokenPublico = () => crypto.randomBytes(16).toString('hex');
@@ -70,7 +75,7 @@ export function rotasPropostas({ pool, jwtSecret }) {
 
   // Proposta completa (com itens) SÓ se for do usuário logado
   async function buscarProposta(id, usuarioId, db = pool) {
-    const [linhas] = await db.query('SELECT * FROM propostas WHERE id = ? AND usuario_id = ?', [id, usuarioId]);
+    const [linhas] = await db.query(`SELECT p.*, ${SQL_VALIDADE} FROM propostas p WHERE p.id = ? AND p.usuario_id = ?`, [id, usuarioId]);
     if (!linhas[0]) return null;
     const [itens] = await db.query(
       'SELECT id, descricao, quantidade, valor_unitario, valor_total, ordem FROM itens_proposta WHERE proposta_id = ? ORDER BY ordem, id',
@@ -80,7 +85,7 @@ export function rotasPropostas({ pool, jwtSecret }) {
     delete p.usuario_id;
     return {
       ...p,
-      valida_ate: validaAte(p.enviada_em, p.validade_dias),
+      vencida: Boolean(p.vencida),
       proximos_status: TRANSICOES[p.status].filter((s) => s !== 'visualizada'),
       itens: itens.map((it) => comNumeros(it, DECIMAIS_ITEM)),
     };
@@ -229,15 +234,16 @@ export function rotasPropostas({ pool, jwtSecret }) {
     if (!podeMudarStatus(atual.status, novo)) falhar(`Não dá para mudar de "${atual.status}" para "${novo}".`, 409);
     if (novo === 'enviada' && !atual.itens.length) falhar('Adicione pelo menos um item antes de enviar a proposta.');
 
-    const campos = { status: novo };
-    if (novo === 'enviada') campos.enviada_em = new Date();
-    if (novo === 'aceita') campos.aceita_em = new Date();
-    if (novo === 'recusada') campos.recusada_em = new Date();
-    if (novo === 'rascunho') Object.assign(campos, { enviada_em: null, visualizada_em: null });
-
+    // As datas usam NOW() do MySQL, no mesmo fuso de visualizada_em (o servidor da API pode estar em outro fuso)
+    const datas = {
+      enviada: ', enviada_em = NOW()',
+      aceita: ', aceita_em = NOW()',
+      recusada: ', recusada_em = NOW()',
+      rascunho: ', enviada_em = NULL, visualizada_em = NULL',
+    };
     const [r] = await pool.query(
-      'UPDATE propostas SET ? WHERE id = ? AND usuario_id = ? AND status = ?',
-      [campos, req.params.id, req.usuarioId, atual.status],
+      `UPDATE propostas SET status = ?${datas[novo]} WHERE id = ? AND usuario_id = ? AND status = ?`,
+      [novo, req.params.id, req.usuarioId, atual.status],
     );
     if (!r.affectedRows) falhar('A proposta mudou de status agora há pouco. Recarregue a página.', 409);
     res.json({ proposta: await buscarProposta(req.params.id, req.usuarioId) });

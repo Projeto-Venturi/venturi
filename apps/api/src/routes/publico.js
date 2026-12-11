@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { validaAte } from '../lib/precificacao.js';
+import { SQL_VALIDADE } from './propostas.js';
 import { limitesDoPlano } from '../lib/planos.js';
 import { texto, falhar, comNumeros, tratarErroValidacao } from '../lib/validacao.js';
 
@@ -41,7 +41,7 @@ export function rotasPublico({ pool, limitarTentativas = true }) {
   async function buscarPorToken(token) {
     if (!TOKEN_RE.test(token)) return null;
     const [linhas] = await pool.query(
-      `SELECT p.*, u.nome AS profissional_nome, u.plano AS profissional_plano
+      `SELECT p.*, u.nome AS profissional_nome, u.plano AS profissional_plano, ${SQL_VALIDADE}
          FROM propostas p JOIN usuarios u ON u.id = p.usuario_id
         WHERE p.token_publico = ? AND p.status <> 'rascunho'`,
       [token],
@@ -55,7 +55,6 @@ export function rotasPublico({ pool, limitarTentativas = true }) {
       'SELECT descricao, quantidade, valor_unitario, valor_total FROM itens_proposta WHERE proposta_id = ? ORDER BY ordem, id',
       [p.id],
     );
-    const limite = validaAte(p.enviada_em, p.validade_dias);
     return {
       titulo: p.titulo,
       texto_intro: p.texto_intro,
@@ -70,16 +69,14 @@ export function rotasPublico({ pool, limitarTentativas = true }) {
       created_at: p.created_at,
       enviada_em: p.enviada_em,
       validade_dias: p.validade_dias,
-      valida_ate: limite,
-      vencida: estaVencida(p, limite),
+      valida_ate: p.valida_ate,
+      vencida: Boolean(p.vencida),
       aceita_em: p.aceita_em,
       recusada_em: p.recusada_em,
       // Plano Free: o PDF sai com "feito com Venturi". No Pro, sem marca.
       marca_venturi: !limitesDoPlano(p.profissional_plano).pdfSemMarca,
     };
   }
-
-  const estaVencida = (p, limite) => ['enviada', 'visualizada'].includes(p.status) && limite !== null && limite < new Date();
 
   // GET /publico/propostas/:token  → { proposta }
   // Na primeira vez que o cliente abre, "enviada" vira "visualizada".
@@ -101,17 +98,17 @@ export function rotasPublico({ pool, limitarTentativas = true }) {
     const p = await buscarPorToken(req.params.token);
     if (!p) return naoEncontrada(res);
     if (!['enviada', 'visualizada'].includes(p.status)) falhar(`Esta proposta já foi ${p.status}.`, 409);
-    const limite = validaAte(p.enviada_em, p.validade_dias);
-    if (estaVencida(p, limite)) {
-      falhar(`Esta proposta venceu em ${limite.toLocaleDateString('pt-BR')}. Peça uma proposta atualizada.`, 409);
+    // vencida e valida_ate vêm do MySQL (SQL_VALIDADE), no mesmo fuso das outras datas
+    if (p.vencida) {
+      const [a, m, d] = p.valida_ate.slice(0, 10).split('-');
+      falhar(`Esta proposta venceu em ${d}/${m}/${a}. Peça uma proposta atualizada.`, 409);
     }
 
-    const campos = decisao === 'aceita'
-      ? { status: 'aceita', aceita_em: new Date() }
-      : { status: 'recusada', recusada_em: new Date(), motivo_recusa: lerMotivo(req.body) };
-
-    // "AND status = ?" evita aceitar e recusar ao mesmo tempo (dois cliques)
-    const [r] = await pool.query('UPDATE propostas SET ? WHERE id = ? AND status = ?', [campos, p.id, p.status]);
+    // As datas usam NOW() do MySQL. "AND status = ?" evita aceitar e recusar ao mesmo tempo (dois cliques).
+    const [r] = decisao === 'aceita'
+      ? await pool.query("UPDATE propostas SET status = 'aceita', aceita_em = NOW() WHERE id = ? AND status = ?", [p.id, p.status])
+      : await pool.query("UPDATE propostas SET status = 'recusada', recusada_em = NOW(), motivo_recusa = ? WHERE id = ? AND status = ?",
+        [lerMotivo(req.body), p.id, p.status]);
     if (!r.affectedRows) falhar('Esta proposta acabou de mudar. Recarregue a página.', 409);
     res.json({ proposta: await versaoPublica(await buscarPorToken(req.params.token)) });
   }

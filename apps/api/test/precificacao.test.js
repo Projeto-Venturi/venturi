@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   custoFixoMensal, custoHora, faixas, calcularHora, calcularServico, calcularProduto,
-  totalProposta, taxaConversao, podeMudarStatus, validaAte,
+  totalProposta, taxaConversao, podeMudarStatus,
 } from '../src/lib/precificacao.js';
 
 // Exemplo do documento: R$ 710/mês de custos fixos, R$ 3.000 de pró-labore, 120 h
@@ -98,9 +98,4 @@ test('transições do funil', () => {
   assert.equal(podeMudarStatus('visualizada', 'recusada'), true);
   assert.equal(podeMudarStatus('aceita', 'rascunho'), false);
   assert.equal(podeMudarStatus('xyz', 'enviada'), false);
-});
-
-test('validade da proposta', () => {
-  assert.equal(validaAte(null, 15), null);
-  assert.equal(validaAte(new Date(2026, 11, 1), 15).getDate(), 16);
 });

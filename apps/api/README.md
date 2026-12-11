@@ -127,7 +127,7 @@ Valores em dinheiro vão e voltam como número (`150.5`), com no máximo 2 casas
 | GET | `/propostas` | `?status= ?mes= ?cliente=` | `{ propostas }` (sem itens) |
 | GET | `/propostas/funil` | `?mes= ?cliente=` | `{ colunas: { rascunho: { quantidade, valor }, ... }, taxa_conversao }`. Só no Pro |
 | POST | `/propostas` | `cliente_nome, cliente_email?, titulo, texto_intro?, validade_dias?, itens?: [{ descricao, quantidade?, valor_unitario }]` | `201 { proposta }`. Free: 5 por mês |
-| GET | `/propostas/:id` | | `{ proposta }` com `itens`, `valida_ate` e `proximos_status` |
+| GET | `/propostas/:id` | | `{ proposta }` com `itens`, `valida_ate`, `vencida` e `proximos_status` |
 | PATCH | `/propostas/:id` | campos do POST (`itens` troca a lista toda) | `{ proposta }`. `409` se aceita/recusada |
 | PATCH | `/propostas/:id/status` | `{ status }` | `{ proposta }`. `409` se a transição não é permitida |
 | POST | `/propostas/:id/novo-link` | | `{ proposta }` com outro `token_publico` |
@@ -135,6 +135,9 @@ Valores em dinheiro vão e voltam como número (`150.5`), com no máximo 2 casas
 
 Funil: `rascunho → enviada → visualizada → aceita | recusada`. Enviada ou visualizada pode voltar para rascunho.
 "Visualizada" é marcada sozinha quando o cliente abre o link. Não dá para enviar proposta sem itens.
+
+Datas: todas vêm como texto no fuso do banco (`"2026-12-26 14:14:38"`, por causa do `dateStrings` no `db.js`).
+`valida_ate` (envio + validade) e `vencida` são calculadas pelo MySQL, e as datas gravadas usam `NOW()` do MySQL.
 
 Plano Free (ver `lib/planos.js`): a 6ª proposta do mês e o `GET /propostas/funil` respondem `403 { erro, codigo: "limite_plano" }`.
 A lista `GET /propostas` (o Kanban) funciona nos dois planos.

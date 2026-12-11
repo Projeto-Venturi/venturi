@@ -116,11 +116,3 @@ export const TRANSICOES = {
 
 export const podeMudarStatus = (atual, novo) => (TRANSICOES[atual] || []).includes(novo);
 export const statusFinal = (status) => status === 'aceita' || status === 'recusada';
-
-// Data limite da proposta: enviada_em + validade_dias (null se ainda não foi enviada)
-export function validaAte(enviadaEm, validadeDias) {
-  if (!enviadaEm) return null;
-  const d = new Date(enviadaEm);
-  d.setDate(d.getDate() + Number(validadeDias));
-  return d;
-}
