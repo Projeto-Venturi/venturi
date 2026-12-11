@@ -1268,6 +1268,7 @@ const PAGES = [
 
 {
   path: '/configuracoes', section: '7. Perfil e Configurações', title: 'Configurações da Conta', access: '', chrome: 'app', module: 'conta',
+  aoAbrir: () => Venturi.carregarConfiguracoes(), // preenche com os dados reais da API
   render: () => `
   ${meta('/app/configuracoes', '')}
   <div class="page-header"><div class="t-h3">Configurações</div></div>
@@ -1276,22 +1277,30 @@ const PAGES = [
       ${[['config-dados','Dados pessoais'],['config-seguranca','Segurança'],['config-preferencias','Preferências'],['config-plano','Plano e uso da IA'],['config-notificacoes','Notificações'],['config-conta','Conta']].map(([id,s],i)=>`<div class="local-nav-item ${i===0?'active':''}" style="cursor:pointer;" onclick="Venturi.scrollToConfigSection('${id}', this)">${s}</div>`).join('')}
     </div>
     <div class="stack" style="flex:1; min-width:320px; gap:var(--spacing-4);">
-      <div class="card" id="config-dados">
+      <form class="card" id="config-dados" novalidate onsubmit="Venturi.salvarPerfil(event)">
         <div class="card-title">Dados pessoais e do negócio</div>
-        <label class="field"><span class="field-label">Nome</span><input class="input" value="Carlos M."></label>
-        <label class="field"><span class="field-label">Nicho</span><input class="input" value="Consultoria financeira"></label>
-      </div>
-      <div class="card" id="config-seguranca">
+        <p class="form-erro" id="perfil-erro" role="alert" hidden></p>
+        <label class="field"><span class="field-label">Nome</span><input class="input" name="nome" required maxlength="100" autocomplete="name"></label>
+        <label class="field"><span class="field-label">Nicho</span><input class="input" name="nicho" maxlength="80" placeholder="Ex.: Design gráfico"></label>
+        <label class="field"><span class="field-label">Link da foto (opcional)</span><input class="input" name="avatar_url" type="url" maxlength="255" placeholder="https://..."></label>
+        <div class="row" style="justify-content:flex-end;"><button type="submit" class="btn btn-primary">Salvar alterações</button></div>
+      </form>
+      <form class="card" id="config-seguranca" novalidate onsubmit="Venturi.trocarSenha(event)">
         <div class="card-title">Segurança</div>
-        <button class="btn btn-secondary" onclick="Venturi.aviso('Enviamos um link para alterar a senha no seu e-mail')">Alterar senha</button>
-      </div>
+        <p class="form-erro" id="senha-erro" role="alert" hidden></p>
+        <label class="field"><span class="field-label">Senha atual</span><input class="input" name="senhaAtual" type="password" required autocomplete="current-password"></label>
+        <label class="field"><span class="field-label">Nova senha</span><input class="input" name="novaSenha" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+        <label class="field"><span class="field-label">Repita a nova senha</span><input class="input" name="novaSenha2" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+        <p class="text-secondary t-caption" style="margin-bottom:var(--spacing-3);">Ao trocar a senha, você sai da conta nos outros aparelhos.</p>
+        <div class="row" style="justify-content:flex-end;"><button type="submit" class="btn btn-secondary">Alterar senha</button></div>
+      </form>
       <div class="card" id="config-preferencias">
         <div class="card-title">Preferências</div>
         <div class="row" style="justify-content:space-between;"><span>Modo escuro</span><button class="btn btn-ghost btn-sm" onclick="window.Venturi.toggleDark()">${ic('moon', {size:16})} Alternar</button></div>
       </div>
       <div class="card" id="config-plano">
-        <div class="row" style="justify-content:space-between;"><div><div class="card-title">Plano atual: Free</div><div class="text-secondary t-caption">12 de 20 mensagens de IA usadas hoje</div></div><button class="btn btn-primary only-web" onclick="Venturi.aviso('Plano Pro: R$ 29,90/mês ou R$ 299/ano. Nesta versão o pagamento é simulado.')">Fazer upgrade</button><button class="btn btn-secondary not-web" onclick="Venturi.aviso('Abrindo o Venturi no navegador...')">${ic('external-link', {size:16})} Gerenciar na Web</button></div>
-        <div class="progress" style="margin-top:10px;"><span style="width:60%"></span></div>
+        <div class="row" style="justify-content:space-between;"><div><div class="card-title" id="plano-titulo">Plano atual: ...</div><div class="text-secondary t-caption" id="plano-uso">Carregando...</div></div><button class="btn btn-primary only-web" onclick="Venturi.aviso('Plano Pro: R$ 29,90/mês ou R$ 299/ano. Nesta versão o pagamento é simulado.')">Fazer upgrade</button><button class="btn btn-secondary not-web" onclick="Venturi.aviso('Abrindo o Venturi no navegador...')">${ic('external-link', {size:16})} Gerenciar na Web</button></div>
+        <div class="progress" style="margin-top:10px;"><span id="plano-barra" style="width:0%"></span></div>
       </div>
       <div class="card" id="config-notificacoes">
         <div class="card-title">Notificações</div>
@@ -1314,11 +1323,15 @@ const PAGES = [
         <div class="t-h4 modal-title" id="delete-modal-title">Excluir sua conta?</div>
         <button type="button" class="modal-close-btn" onclick="Venturi.closeDeleteModal()" aria-label="Fechar">${ic('x')}</button>
       </div>
+      <form novalidate onsubmit="Venturi.excluirConta(event)">
       <p class="text-secondary" style="margin-bottom:var(--spacing-2);">Essa ação é permanente. Seus projetos, propostas e dados serão apagados e não poderão ser recuperados.</p>
+      <p class="form-erro" id="excluir-erro" role="alert" hidden></p>
+      <label class="field"><span class="field-label">Digite sua senha para confirmar</span><input class="input" name="senha" type="password" required autocomplete="current-password"></label>
       <div class="modal-foot">
-        <button class="btn btn-ghost" onclick="Venturi.closeDeleteModal()">Cancelar</button>
-        <button class="btn" style="background:var(--color-semantic-status-error); color:#fff;" onclick="Venturi.closeDeleteModal()">Excluir conta</button>
+        <button type="button" class="btn btn-ghost" onclick="Venturi.closeDeleteModal()">Cancelar</button>
+        <button type="submit" class="btn" style="background:var(--color-semantic-status-error); color:#fff;">Excluir conta</button>
       </div>
+      </form>
     </div>
   </div>
   `,

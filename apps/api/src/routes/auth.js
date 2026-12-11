@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
 import { autenticar } from '../middleware/autenticar.js';
 import { gerarAccessToken, gerarRefreshToken, hashToken, REFRESH_DIAS } from '../lib/tokens.js';
+import { limitesDoPlano, contarUso } from '../lib/planos.js';
 
 const PLATAFORMAS = ['web', 'mobile', 'desktop'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -23,7 +24,10 @@ const HASH_FALSO = bcrypt.hashSync('usuario-que-nao-existe', BCRYPT_CUSTO);
 
 const CAMPOS_USUARIO = 'id, nome, email, nicho, plano, avatar_url, reputacao_pontos, onboarding_ok, created_at';
 
+const URL_RE = /^https?:\/\/\S+$/i;
+
 const texto = (v) => (typeof v === 'string' ? v.trim() : '');
+const tem = (obj, campo) => Object.prototype.hasOwnProperty.call(obj, campo);
 
 function validarSenha(senha) {
   if (typeof senha !== 'string' || senha.length < 8) return 'A senha precisa ter pelo menos 8 caracteres.';
@@ -163,6 +167,77 @@ export function rotasAuth({ pool, jwtSecret, limitarTentativas = true }) {
     const usuario = await buscarUsuario(req.usuarioId);
     if (!usuario) return res.status(404).json({ erro: 'Conta não encontrada.' });
     res.json({ usuario });
+  });
+
+  // PATCH /auth/me  { nome?, nicho?, avatar_url? }  → { usuario }
+  router.patch('/me', autenticar(jwtSecret), async (req, res) => {
+    const body = req.body || {};
+    const dados = {};
+    if (tem(body, 'nome')) {
+      const nome = texto(body.nome);
+      if (!nome || nome.length > 100) return res.status(400).json({ erro: 'Informe seu nome (até 100 caracteres).' });
+      dados.nome = nome;
+    }
+    if (tem(body, 'nicho')) {
+      const nicho = texto(body.nicho) || null;
+      if (nicho && nicho.length > 80) return res.status(400).json({ erro: 'O nicho pode ter no máximo 80 caracteres.' });
+      dados.nicho = nicho;
+    }
+    if (tem(body, 'avatar_url')) {
+      const url = texto(body.avatar_url) || null;
+      if (url && (url.length > 255 || !URL_RE.test(url))) {
+        return res.status(400).json({ erro: 'Link da foto inválido. Use um endereço https:// com até 255 caracteres.' });
+      }
+      dados.avatar_url = url;
+    }
+    if (Object.keys(dados).length) await pool.query('UPDATE usuarios SET ? WHERE id = ?', [dados, req.usuarioId]);
+    const usuario = await buscarUsuario(req.usuarioId);
+    if (!usuario) return res.status(404).json({ erro: 'Conta não encontrada.' });
+    res.json({ usuario });
+  });
+
+  // Confere a senha atual do usuário logado (para trocar senha e excluir conta)
+  async function senhaConfere(usuarioId, senha) {
+    const [linhas] = await pool.query('SELECT senha_hash FROM usuarios WHERE id = ?', [usuarioId]);
+    const hash = linhas[0]?.senha_hash;
+    return typeof senha === 'string' && !!hash && bcrypt.compare(senha, hash);
+  }
+
+  // PATCH /auth/me/senha  { senhaAtual, novaSenha, plataforma? }  → { accessToken, refreshToken }
+  // Encerra as sessões de todos os aparelhos e devolve um par novo para este.
+  router.patch('/me/senha', limitador, autenticar(jwtSecret), async (req, res) => {
+    const body = req.body || {};
+    if (!(await senhaConfere(req.usuarioId, body.senhaAtual))) {
+      return res.status(400).json({ erro: 'A senha atual está incorreta.' });
+    }
+    const erroSenha = validarSenha(body.novaSenha);
+    if (erroSenha) return res.status(400).json({ erro: erroSenha });
+
+    const senhaHash = await bcrypt.hash(body.novaSenha, BCRYPT_CUSTO);
+    await pool.query('UPDATE usuarios SET senha_hash = ? WHERE id = ?', [senhaHash, req.usuarioId]);
+    await pool.query('UPDATE refresh_tokens SET revogado = 1 WHERE usuario_id = ?', [req.usuarioId]);
+    res.json(await emitirTokens(req.usuarioId, lerPlataforma(body.plataforma)));
+  });
+
+  // DELETE /auth/me  { senha }  → 204
+  // Apaga a conta. O banco apaga junto tudo o que é do usuário (ON DELETE CASCADE).
+  router.delete('/me', limitador, autenticar(jwtSecret), async (req, res) => {
+    if (!(await senhaConfere(req.usuarioId, req.body?.senha))) {
+      return res.status(400).json({ erro: 'Senha incorreta. A conta não foi excluída.' });
+    }
+    await pool.query('DELETE FROM usuarios WHERE id = ?', [req.usuarioId]);
+    res.status(204).end();
+  });
+
+  // GET /auth/me/plano  → { plano, limites, uso }   (null nos limites = ilimitado)
+  router.get('/me/plano', autenticar(jwtSecret), async (req, res) => {
+    const usuario = await buscarUsuario(req.usuarioId);
+    if (!usuario) return res.status(404).json({ erro: 'Conta não encontrada.' });
+    res.json({
+      plano: usuario.plano,
+      limites: limitesDoPlano(usuario.plano),
+      uso: await contarUso(pool, req.usuarioId),
+    });
   });
 
   return router;

@@ -25,6 +25,10 @@ Funciona com dois tokens:
 | POST | `/auth/refresh` | `refreshToken` | `200 { accessToken, refreshToken }` (o antigo deixa de valer) |
 | POST | `/auth/logout` | `refreshToken` | `204` |
 | GET | `/auth/me` | (Bearer) | `200 { usuario }` |
+| PATCH | `/auth/me` | `nome?, nicho?, avatar_url?` (Bearer) | `200 { usuario }` |
+| PATCH | `/auth/me/senha` | `senhaAtual, novaSenha, plataforma?` (Bearer) | `200 { accessToken, refreshToken }` (encerra as sessões nos outros aparelhos) |
+| DELETE | `/auth/me` | `senha` (Bearer) | `204` (apaga a conta e tudo dela, em cascata) |
+| GET | `/auth/me/plano` | (Bearer) | `200 { plano, limites, uso }` (`null` nos limites = ilimitado) |
 
 `plataforma` aceita `web`, `mobile` ou `desktop` (padrão `web`).
 
@@ -47,6 +51,23 @@ router.get('/projetos', autenticar(jwtSecret), async (req, res) => {
 
 **Sempre** filtre por `req.usuarioId`, para um usuário nunca ver os dados de outro.
 
+## Limites do plano Free
+
+Os limites de cada plano ficam em [`src/lib/planos.js`](src/lib/planos.js) (Free: 3 projetos ativos, 5 propostas/mês, IA 20/dia; Pro: ilimitado, IA 60/dia).
+
+Antes de criar algo que tem limite, chame `verificarLimite`. Se passou do limite, a API responde sozinha `403 { erro, codigo: "limite_plano" }`:
+
+```js
+import { verificarLimite } from '../lib/planos.js';
+
+router.post('/propostas', auth, async (req, res) => {
+  await verificarLimite(pool, req.usuarioId, 'proposta'); // ou 'projeto'
+  // ... cria a proposta normalmente
+});
+```
+
+Projetos já fazem isso (ao criar e ao reativar um projeto concluído/arquivado). Só contam os projetos `ativo` e `pausado`.
+
 ## Front (JS puro)
 
 O arquivo [`apps/web/js/venturi-api.js`](../web/js/venturi-api.js) cuida dos tokens e da renovação. Ele já está incluído no `index.html` do front. Para usar:
@@ -56,6 +77,14 @@ await VenturiAPI.cadastrar({ nome, email, senha, nicho });
 await VenturiAPI.entrar(email, senha);
 const projetos = await VenturiAPI.api('/projetos');
 await VenturiAPI.sair();
+
+// Configurações da conta
+await VenturiAPI.atualizarPerfil({ nome, nicho, avatar_url });
+await VenturiAPI.trocarSenha(senhaAtual, novaSenha);
+await VenturiAPI.excluirConta(senha);
+const { plano, limites, uso } = await VenturiAPI.plano();
 ```
+
+Uma página que precisa buscar dados ao abrir pode ter `aoAbrir: () => Venturi.minhaFuncao()` no `pages.js` (veja `/configuracoes`).
 
 Os erros viram `Error` com a mensagem da API: `catch (e) { Venturi.aviso(e.message) }`.

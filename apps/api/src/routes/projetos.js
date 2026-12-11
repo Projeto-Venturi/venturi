@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { autenticar } from '../middleware/autenticar.js';
+import { verificarLimite } from '../lib/planos.js';
 
 // Rotas de Projetos, Tarefas e Subtarefas.
 // Este arquivo é o MODELO para as outras rotas (custos, propostas, posts...).
@@ -14,6 +15,8 @@ import { autenticar } from '../middleware/autenticar.js';
 // 6. Respostas: { projeto } / { projetos: [...] } / { erro: "..." }.
 
 const STATUS_PROJETO = ['ativo', 'pausado', 'concluido', 'arquivado'];
+// Status que contam no limite de projetos do plano Free (igual ao lib/planos.js)
+const CONTA_NO_LIMITE = ['ativo', 'pausado'];
 const STATUS_TAREFA = ['a_fazer', 'em_andamento', 'concluido'];
 const PRIORIDADES = ['baixa', 'media', 'alta', 'urgente'];
 const COR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -199,6 +202,8 @@ export function rotasProjetos({ pool, jwtSecret }) {
   // POST /projetos  { titulo, descricao?, status?, prazo?, cor_hex?, chapeu_id? }  → 201 { projeto }
   router.post('/projetos', auth, async (req, res) => {
     const dados = await lerProjeto(req.body || {}, { parcial: false, db: pool, usuarioId: req.usuarioId });
+    // Limite do plano Free: só conta se o projeto já nasce ativo/pausado
+    if (CONTA_NO_LIMITE.includes(dados.status ?? 'ativo')) await verificarLimite(pool, req.usuarioId, 'projeto');
     const id = crypto.randomUUID(); // regra 4: a API gera o id
     await pool.query('INSERT INTO projetos SET ?', [{ ...dados, id, usuario_id: req.usuarioId }]);
     res.status(201).json({ projeto: await buscarProjeto(id, req.usuarioId) });
@@ -213,8 +218,13 @@ export function rotasProjetos({ pool, jwtSecret }) {
 
   // PATCH /projetos/:id  { qualquer campo do POST }  → { projeto }
   router.patch('/projetos/:id', auth, async (req, res) => {
-    if (!(await buscarProjeto(req.params.id, req.usuarioId))) return naoEncontrado(res, 'Projeto não encontrado.');
+    const atual = await buscarProjeto(req.params.id, req.usuarioId);
+    if (!atual) return naoEncontrado(res, 'Projeto não encontrado.');
     const dados = await lerProjeto(req.body || {}, { parcial: true, db: pool, usuarioId: req.usuarioId });
+    // Reativar um projeto concluído/arquivado também passa pelo limite do plano Free
+    if (CONTA_NO_LIMITE.includes(dados.status) && !CONTA_NO_LIMITE.includes(atual.status)) {
+      await verificarLimite(pool, req.usuarioId, 'projeto');
+    }
     if (Object.keys(dados).length) {
       await pool.query('UPDATE projetos SET ? WHERE id = ? AND usuario_id = ?', [dados, req.params.id, req.usuarioId]);
     }
