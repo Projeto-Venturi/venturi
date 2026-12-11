@@ -37,7 +37,7 @@ const Precificacao = (function () {
     return n == null || n === '' ? '' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  // Data para mostrar: "2026-12-11" ou "2026-12-11T15:00:00Z" → "11/12/2026"
+  // Data para mostrar: "2026-12-11" ou "2026-12-11 15:00:00" → "11/12/2026"
   function dataBR(valor) {
     if (!valor) return '';
     const s = String(valor);
@@ -490,7 +490,7 @@ const Precificacao = (function () {
 
   // ============================================================
   // DOCUMENTO DA PROPOSTA (o mesmo HTML no preview do editor, na página pública e no PDF)
-  // p: { titulo, cliente_nome, profissional_nome, data, valida_ate, texto_intro, itens, valor_total,
+  // p: { titulo, cliente_nome, profissional_nome, data, valida_ate, validade_dias, texto_intro, itens, valor_total,
   //      status, aceita_em, recusada_em, marca_venturi }
   // ============================================================
   function htmlProposta(p) {
@@ -520,6 +520,7 @@ const Precificacao = (function () {
       <div class="row" style="justify-content:flex-end; gap:var(--spacing-3); align-items:baseline; margin-bottom:var(--spacing-3);">
         <span class="text-secondary">Valor total</span><span class="t-h3 proposta-total">${brl(p.valor_total)}</span>
       </div>
+      ${p.validade_dias ? `<div class="t-caption text-secondary" style="margin-bottom:var(--spacing-3);"><b>Condições:</b> proposta válida por ${Number(p.validade_dias)} dias a partir do envio${p.valida_ate ? ` (até ${dataBR(p.valida_ate)})` : ''}. Os valores estão em reais.</div>` : ''}
       ${situacao}
       ${p.marca_venturi ? '<p class="t-caption text-secondary" style="text-align:center; margin-top:var(--spacing-5);">Feito com <b>Venturi</b></p>' : ''}
     </article>`;
@@ -668,7 +669,7 @@ const Precificacao = (function () {
     const usuario = VenturiAPI.usuarioSalvo() || {};
     preencher('ed-preview', htmlProposta({
       titulo: el('ed-titulo').value, cliente_nome: el('ed-cliente').value, profissional_nome: usuario.nome || '',
-      data: p.enviada_em || p.created_at, valida_ate: p.valida_ate, texto_intro: el('ed-intro').value,
+      data: p.enviada_em || p.created_at, valida_ate: p.valida_ate, validade_dias: lerNumero(el('ed-validade').value), texto_intro: el('ed-intro').value,
       itens: itens.map((it) => ({ ...it, quantidade: it.quantidade == null || Number.isNaN(it.quantidade) ? '' : it.quantidade, valor_unitario: it.valor_unitario || 0 })),
       valor_total: total, status: p.status, aceita_em: p.aceita_em, recusada_em: p.recusada_em,
       marca_venturi: usuario.plano !== 'pro' && usuario.plano !== 'business',
@@ -848,7 +849,7 @@ const Precificacao = (function () {
     rodape += `<button type="button" class="btn btn-ghost btn-block no-print" style="margin-top:var(--spacing-3);" onclick="window.print()">${ic('download')} Baixar PDF</button>`;
     preencher('pub-conteudo', htmlProposta({
       titulo: p.titulo, cliente_nome: p.cliente_nome, profissional_nome: p.profissional.nome,
-      data: p.enviada_em || p.created_at, valida_ate: p.valida_ate, texto_intro: p.texto_intro,
+      data: p.enviada_em || p.created_at, valida_ate: p.valida_ate, validade_dias: p.validade_dias, texto_intro: p.texto_intro,
       itens: p.itens, valor_total: p.valor_total, status: p.status, aceita_em: p.aceita_em, recusada_em: p.recusada_em,
       marca_venturi: p.marca_venturi,
     }) + rodape);
