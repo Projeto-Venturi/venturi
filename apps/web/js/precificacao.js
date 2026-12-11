@@ -485,7 +485,301 @@ const Precificacao = (function () {
     }
   }
 
+  // ============================================================
+  // DOCUMENTO DA PROPOSTA (o mesmo HTML no preview do editor, na página pública e no PDF)
+  // p: { titulo, cliente_nome, profissional_nome, data, valida_ate, texto_intro, itens, valor_total,
+  //      status, aceita_em, recusada_em, marca_venturi }
+  // ============================================================
+  function htmlProposta(p) {
+    const linhas = (p.itens || []).map((it) => `
+      <tr><td>${esc(it.descricao)}</td><td class="mono">${String(it.quantidade).replace('.', ',')}</td>
+        <td class="mono">${brl(it.valor_unitario)}</td><td class="mono">${brl(it.valor_total)}</td></tr>`).join('');
+    let situacao = '';
+    const faixa = (cor, texto) => `<div class="proposta-situacao" style="border-left:4px solid ${cor}; padding:var(--spacing-2) var(--spacing-3); font-weight:var(--typography-weight-semibold);">${texto}</div>`;
+    if (p.status === 'aceita') situacao = faixa(PROPOSTA_COLORS.aceita, `Aceita em ${dataBR(p.aceita_em)}`);
+    if (p.status === 'recusada') situacao = faixa(PROPOSTA_COLORS.recusada, `Recusada em ${dataBR(p.recusada_em)}`);
+    return `
+    <article class="proposta-pdf">
+      <header class="row" style="justify-content:space-between; align-items:flex-start; gap:var(--spacing-4); margin-bottom:var(--spacing-5);">
+        <div class="row" style="gap:12px;"><div class="avatar avatar-md">${esc(iniciais(p.profissional_nome))}</div>
+          <div><div class="t-h4">${esc(p.profissional_nome)}</div><div class="t-caption text-secondary">Proposta comercial</div></div></div>
+        <div class="t-caption text-secondary" style="text-align:right;">
+          ${p.data ? `Data: ${dataBR(p.data)}<br>` : ''}${p.valida_ate ? `Válida até: ${dataBR(p.valida_ate)}` : ''}
+        </div>
+      </header>
+      <div class="t-h3" style="margin-bottom:var(--spacing-2);">${esc(p.titulo)}</div>
+      <div class="text-secondary" style="margin-bottom:var(--spacing-4);">Para: <b>${esc(p.cliente_nome)}</b></div>
+      ${p.texto_intro ? `<p style="white-space:pre-line; margin-bottom:var(--spacing-4);">${esc(p.texto_intro)}</p>` : ''}
+      <div class="table-wrap" style="margin-bottom:var(--spacing-4);"><table class="grid">
+        <thead><tr><th>Item</th><th>Qtd</th><th>Valor unitário</th><th>Total</th></tr></thead>
+        <tbody>${linhas || '<tr><td colspan="4" class="text-secondary">Nenhum item ainda.</td></tr>'}</tbody>
+      </table></div>
+      <div class="row" style="justify-content:flex-end; gap:var(--spacing-3); align-items:baseline; margin-bottom:var(--spacing-3);">
+        <span class="text-secondary">Valor total</span><span class="t-h3 proposta-total">${brl(p.valor_total)}</span>
+      </div>
+      ${situacao}
+      ${p.marca_venturi ? '<p class="t-caption text-secondary" style="text-align:center; margin-top:var(--spacing-5);">Feito com <b>Venturi</b></p>' : ''}
+    </article>`;
+  }
+
+  // ============================================================
+  // EDITOR DE PROPOSTA (/precificacao/propostas/:id)
+  // ============================================================
+  const ACAO_STATUS = {
+    enviada: 'Marcar como enviada', aceita: 'Marcar como aceita', recusada: 'Marcar como recusada', rascunho: 'Voltar para rascunho',
+  };
+  const ed = { proposta: null, itens: [] };
+
+  const linkPublico = (p) => location.origin + location.pathname + '#/proposta/' + p.token_publico;
+  const podeEditar = () => ed.proposta && !['aceita', 'recusada'].includes(ed.proposta.status);
+
+  async function abrirEditor(id) {
+    try {
+      const r = await VenturiAPI.api('/propostas/' + encodeURIComponent(id));
+      mostrarEditor(r.proposta);
+    } catch (e) {
+      erroNaTela('ed-conteudo', e);
+    }
+  }
+
+  function mostrarEditor(p) {
+    ed.proposta = p;
+    // os itens ficam como texto enquanto a pessoa edita ("1,5", "1.200,00")
+    ed.itens = p.itens.map((it) => ({ descricao: it.descricao, quantidade: String(it.quantidade).replace('.', ','), valor_unitario: numeroCampo(it.valor_unitario) }));
+    const editavel = podeEditar();
+    const bloqueio = editavel ? '' : ' disabled';
+    const item = editavel ? itemPendente() : null;
+    const botoesStatus = p.proximos_status.map((s) =>
+      `<button type="button" class="btn btn-ghost btn-sm" onclick="Precificacao.mudarStatusEditor('${s}')">${ACAO_STATUS[s]}</button>`).join('');
+
+    let avisoTopo = '';
+    if (p.status === 'aceita') avisoTopo = `Proposta aceita em ${dataBR(p.aceita_em)}. Ela não pode mais ser editada.`;
+    if (p.status === 'recusada') {
+      avisoTopo = `Proposta recusada em ${dataBR(p.recusada_em)}. Ela não pode mais ser editada.` +
+        (p.motivo_recusa ? `<br>Motivo do cliente: "${esc(p.motivo_recusa)}"` : '');
+    }
+
+    preencher('ed-conteudo', `
+    <div class="page-header">
+      <div><div class="t-h3"><span class="hide-app">Editor de Proposta</span><span class="only-app">Proposta</span></div>
+        <div class="page-sub row" style="gap:8px;">${esc(p.cliente_nome)} ${badgeStatus(p.status)}</div></div>
+      <div class="row" style="gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary" onclick="Precificacao.enviarPorEmail()">${ic('mail', { size: 16 })} <span class="hide-app">Enviar por e-mail</span><span class="only-app">E-mail</span></button>
+        <button type="button" class="btn btn-primary" onclick="Precificacao.copiarLink()">${ic('link', { size: 16 })} <span class="hide-app">Copiar link público</span><span class="only-app">Compartilhar link</span></button>
+      </div>
+    </div>
+    ${avisoTopo ? `<div class="card" style="background:var(--color-info-bg-auto); border-color:transparent; margin-bottom:var(--spacing-4);"><span class="t-caption">${avisoTopo}</span></div>` : ''}
+    ${item ? `<div class="card" id="ed-item-calc" style="background:var(--color-info-bg-auto); border-color:transparent; margin-bottom:var(--spacing-4);">
+      <div class="row" style="justify-content:space-between; gap:8px; flex-wrap:wrap;"><span class="t-caption">Item vindo da calculadora: <b>${esc(item.descricao)}</b>, ${brl(item.valor_unitario)}</span>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="Precificacao.adicionarItemCalculadora()">Adicionar à proposta</button></div></div>` : ''}
+    <div class="row" style="gap:var(--spacing-6); align-items:flex-start; flex-wrap:wrap;">
+      <form class="stack" style="flex:3; min-width:340px; gap:var(--spacing-4);" onsubmit="event.preventDefault(); Precificacao.salvarProposta()" oninput="Precificacao.atualizarPreview()">
+        <div class="card">
+          <div class="card-title">Dados do cliente</div>
+          <label class="field"><span class="field-label">Nome</span><input class="input" id="ed-cliente" maxlength="120" value="${esc(p.cliente_nome)}"${bloqueio}></label>
+          <label class="field"><span class="field-label">E-mail</span><input class="input" type="email" id="ed-email" maxlength="150" value="${esc(p.cliente_email)}" placeholder="cliente@email.com"${bloqueio}></label>
+        </div>
+        <div class="card">
+          <div class="card-title">Proposta</div>
+          <label class="field"><span class="field-label">Título</span><input class="input" id="ed-titulo" maxlength="200" value="${esc(p.titulo)}"${bloqueio}></label>
+          <label class="field"><span class="field-label">Validade (dias, contados do envio)</span><input class="input" inputmode="numeric" id="ed-validade" value="${p.validade_dias}"${bloqueio}></label>
+        </div>
+        <div class="card">
+          <div class="card-title">Itens da proposta</div>
+          <div class="table-wrap"><table class="grid ed-itens-tabela" style="table-layout:fixed; min-width:520px;">
+            <colgroup><col><col style="width:72px;"><col style="width:120px;"><col style="width:112px;">${editavel ? '<col style="width:48px;">' : ''}</colgroup>
+            <thead><tr><th>Descrição</th><th>Qtd</th><th>Valor unit.</th><th>Total</th>${editavel ? '<th></th>' : ''}</tr></thead>
+            <tbody id="ed-itens"></tbody>
+          </table></div>
+          <div class="row" style="justify-content:space-between; margin-top:var(--spacing-3);">
+            ${editavel ? `<button type="button" class="btn btn-ghost btn-sm" onclick="Precificacao.adicionarItem()">+ Adicionar item</button>` : '<span></span>'}
+            <span>Total: <b class="mono" id="ed-total"></b></span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between;"><div class="card-title" id="texto-apresentacao-label">Texto de apresentação</div>${editavel ? `<button type="button" class="btn btn-accent btn-sm" onclick="Venturi.gerarTextoProposta(this); Precificacao.atualizarPreview()">${ic('sparkles', { size: 14 })} Gerar com IA</button>` : ''}</div>
+          <textarea class="input" rows="5" style="width:100%;" id="ed-intro" maxlength="5000" aria-labelledby="texto-apresentacao-label"${bloqueio}>${esc(p.texto_intro)}</textarea>
+        </div>
+        ${p.status !== 'rascunho' ? `<div class="card">
+          <div class="card-title">Link público</div>
+          <input class="input mono" style="width:100%;" id="ed-link" readonly value="${esc(linkPublico(p))}" onclick="this.select()">
+          <div class="row" style="gap:8px; margin-top:var(--spacing-3); flex-wrap:wrap;">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="Precificacao.copiarLink()">${ic('copy', { size: 14 })} Copiar</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="Precificacao.novoLink()">${ic('refresh-cw', { size: 14 })} Gerar outro link</button>
+          </div>
+          <p class="t-caption text-secondary" style="margin-top:var(--spacing-2);">O cliente abre sem login. Gerar outro link desativa o anterior.</p>
+        </div>` : ''}
+        <div class="row" style="gap:8px; flex-wrap:wrap;">
+          ${editavel ? '<button type="submit" class="btn btn-primary">Salvar</button>' : ''}
+          ${botoesStatus}
+          ${p.status === 'rascunho' ? `<button type="button" class="btn btn-ghost btn-sm" style="margin-left:auto;" onclick="Precificacao.excluirProposta()">${ic('trash-2', { size: 14 })} Excluir</button>` : ''}
+        </div>
+      </form>
+      <div class="card hide-app" style="flex:2; min-width:320px; background:var(--color-bg-secondary-auto);">
+        <div class="t-label text-secondary" style="margin-bottom:8px;">PREVIEW DO PDF</div>
+        <div id="ed-preview" style="background:var(--color-bg-primary-auto); border-radius:var(--borderRadius-md); padding:var(--spacing-4); box-shadow:var(--shadow-sm);"></div>
+      </div>
+    </div>`);
+    desenharItens();
+  }
+
+  function desenharItens() {
+    const editavel = podeEditar();
+    const bloqueio = editavel ? '' : ' disabled';
+    preencher('ed-itens', ed.itens.length ? ed.itens.map((it, i) => `
+      <tr class="ed-item">
+        <td><input class="input" aria-label="Descrição do item ${i + 1}" maxlength="255" value="${esc(it.descricao)}" oninput="Precificacao.editarItem(${i}, 'descricao', this.value)"${bloqueio}></td>
+        <td><input class="input" aria-label="Quantidade do item ${i + 1}" inputmode="decimal" value="${esc(it.quantidade)}" oninput="Precificacao.editarItem(${i}, 'quantidade', this.value)"${bloqueio}></td>
+        <td><input class="input" aria-label="Valor unitário do item ${i + 1}" inputmode="decimal" value="${esc(it.valor_unitario)}" oninput="Precificacao.editarItem(${i}, 'valor_unitario', this.value)"${bloqueio}></td>
+        <td class="mono" id="ed-item-total-${i}"></td>
+        ${editavel ? `<td><button type="button" class="table-icon-btn" onclick="Precificacao.removerItem(${i})" aria-label="Remover item ${i + 1}">${ic('trash-2', { size: 14 })}</button></td>` : ''}
+      </tr>`).join('') : `<tr><td colspan="5" class="text-secondary">Nenhum item. ${editavel ? 'Clique em "+ Adicionar item".' : ''}</td></tr>`);
+    atualizarPreview();
+  }
+
+  // Itens com números (o que vai para a API e para o preview). O total exibido é só uma prévia:
+  // quem grava o total é a API.
+  function itensCalculados() {
+    return ed.itens.map((it) => {
+      const quantidade = lerNumero(it.quantidade);
+      const valorUnitario = lerNumero(it.valor_unitario);
+      const ok = Number.isFinite(quantidade) && Number.isFinite(valorUnitario);
+      return { descricao: it.descricao.trim(), quantidade, valor_unitario: valorUnitario, valor_total: ok ? Math.round(quantidade * valorUnitario * 100) / 100 : 0 };
+    });
+  }
+
+  function atualizarPreview() {
+    if (!el('ed-total') || !ed.proposta) return;
+    const itens = itensCalculados();
+    itens.forEach((it, i) => { const c = el('ed-item-total-' + i); if (c) c.textContent = brl(it.valor_total); });
+    const total = Math.round(itens.reduce((t, it) => t + it.valor_total, 0) * 100) / 100;
+    el('ed-total').textContent = brl(total);
+    const p = ed.proposta;
+    const usuario = VenturiAPI.usuarioSalvo() || {};
+    preencher('ed-preview', htmlProposta({
+      titulo: el('ed-titulo').value, cliente_nome: el('ed-cliente').value, profissional_nome: usuario.nome || '',
+      data: p.enviada_em || p.created_at, valida_ate: p.valida_ate, texto_intro: el('ed-intro').value,
+      itens: itens.map((it) => ({ ...it, quantidade: it.quantidade == null || Number.isNaN(it.quantidade) ? '' : it.quantidade, valor_unitario: it.valor_unitario || 0 })),
+      valor_total: total, status: p.status, aceita_em: p.aceita_em, recusada_em: p.recusada_em,
+      marca_venturi: usuario.plano !== 'pro' && usuario.plano !== 'business',
+    }));
+  }
+
+  function editarItem(i, campo, valor) {
+    ed.itens[i][campo] = valor;
+  }
+  function adicionarItem() {
+    ed.itens.push({ descricao: '', quantidade: '1', valor_unitario: '' });
+    desenharItens();
+    const campos = document.querySelectorAll('#ed-itens input');
+    if (campos.length) campos[campos.length - 3].focus();
+  }
+  function removerItem(i) {
+    ed.itens.splice(i, 1);
+    desenharItens();
+  }
+  function adicionarItemCalculadora() {
+    const item = itemPendente();
+    if (!item) return;
+    ed.itens.push({ descricao: item.descricao, quantidade: String(item.quantidade).replace('.', ','), valor_unitario: numeroCampo(item.valor_unitario) });
+    sessionStorage.removeItem(CHAVE_ITEM);
+    const banner = el('ed-item-calc');
+    if (banner) banner.remove();
+    desenharItens();
+    aviso('Item adicionado. Clique em Salvar.');
+  }
+
+  // Grava tudo (PATCH /propostas/:id com a lista inteira de itens). Devolve a proposta salva ou null.
+  async function salvarProposta(silencioso) {
+    if (!podeEditar()) return ed.proposta;
+    const corpo = {
+      cliente_nome: el('ed-cliente').value.trim(),
+      cliente_email: el('ed-email').value.trim(),
+      titulo: el('ed-titulo').value.trim(),
+      texto_intro: el('ed-intro').value,
+      validade_dias: lerNumero(el('ed-validade').value),
+      itens: itensCalculados().map(({ descricao, quantidade, valor_unitario }) => ({ descricao, quantidade, valor_unitario })),
+    };
+    try {
+      const r = await VenturiAPI.api('/propostas/' + encodeURIComponent(ed.proposta.id), { metodo: 'PATCH', corpo });
+      mostrarEditor(r.proposta);
+      if (!silencioso) aviso('Proposta salva');
+      return r.proposta;
+    } catch (e) {
+      avisarErro(e);
+      return null;
+    }
+  }
+
+  // Muda o status pelo editor. Antes, salva o que foi editado.
+  async function mudarStatusEditor(novo) {
+    if (novo === 'rascunho' && !confirm('Voltar para rascunho? O link público para de funcionar até você enviar de novo.')) return null;
+    if (podeEditar() && !(await salvarProposta(true))) return null;
+    const p = await mudarStatus(ed.proposta.id, novo);
+    if (p) mostrarEditor(p);
+    return p;
+  }
+
+  // O link só abre para o cliente depois de enviada: em rascunho, pergunta se pode marcar como enviada
+  async function garantirEnviada() {
+    if (ed.proposta.status !== 'rascunho') {
+      if (podeEditar() && !(await salvarProposta(true))) return null;
+      return ed.proposta;
+    }
+    if (!confirm('Para o cliente abrir o link, a proposta precisa estar enviada. Marcar como enviada?')) return null;
+    return mudarStatusEditor('enviada');
+  }
+
+  async function copiarLink() {
+    const p = await garantirEnviada();
+    if (!p) return;
+    const link = linkPublico(p);
+    try {
+      await navigator.clipboard.writeText(link);
+      aviso('Link público copiado');
+    } catch (e) {
+      // sem permissão para a área de transferência: o link fica selecionado no campo para copiar à mão
+      const campo = el('ed-link');
+      if (campo) { campo.focus(); campo.select(); }
+      aviso('Copie o link no campo "Link público"');
+    }
+  }
+
+  // Abre o e-mail da pessoa com o link já escrito (o Venturi ainda não manda e-mail sozinho)
+  async function enviarPorEmail() {
+    const p = await garantirEnviada();
+    if (!p) return;
+    const assunto = 'Proposta: ' + p.titulo;
+    const corpo = `Olá, ${p.cliente_nome}!\n\nSegue a proposta "${p.titulo}". Você pode ver, aceitar ou recusar por este link:\n${linkPublico(p)}\n`;
+    location.href = `mailto:${encodeURIComponent(p.cliente_email || '')}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`;
+  }
+
+  async function novoLink() {
+    if (!confirm('Gerar outro link? O link antigo para de funcionar.')) return;
+    try {
+      const r = await VenturiAPI.api(`/propostas/${encodeURIComponent(ed.proposta.id)}/novo-link`, { metodo: 'POST' });
+      mostrarEditor(r.proposta);
+      aviso('Link novo gerado');
+    } catch (e) {
+      avisarErro(e);
+    }
+  }
+
+  async function excluirProposta() {
+    if (!confirm('Excluir esta proposta? Não dá para desfazer.')) return;
+    try {
+      await VenturiAPI.api('/propostas/' + encodeURIComponent(ed.proposta.id), { metodo: 'DELETE' });
+      aviso('Proposta excluída');
+      location.hash = '#/precificacao/propostas';
+    } catch (e) {
+      avisarErro(e);
+    }
+  }
+
   return {
+    // editor
+    abrirEditor, atualizarPreview, editarItem, adicionarItem, removerItem, adicionarItemCalculadora,
+    salvarProposta, mudarStatusEditor, copiarLink, enviarPorEmail, novoLink, excluirProposta, htmlProposta,
     // funil
     abrirFunil, carregarFunil, todosOsMeses, filtrarCliente, mudarStatus, novaProposta,
     // calculadora

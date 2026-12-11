@@ -36,16 +36,6 @@ const PROPOSTA_COLORS = {
   recusada: 'var(--color-semantic-proposta-recusada)',
 };
 
-// Cada card do funil aponta pro cliente certo aqui, em vez de todos caírem no mesmo editor.
-const PROPOSTAS_DETALHE = {
-  '1': { cliente: 'Loja Nova Era', email: 'contato@lojanovaera.com' },
-  '2': { cliente: 'Ana Ferreira Design', email: 'ana@email.com' },
-  '3': { cliente: 'Studio Verde', email: 'contato@studioverde.com' },
-  '4': { cliente: 'Café Aroma', email: 'contato@cafearoma.com' },
-  '5': { cliente: 'Studio Verde', email: 'contato@studioverde.com' },
-  '6': { cliente: 'Loja Boa Vista', email: 'contato@lojaboavista.com' },
-};
-
 function formatBRL(n) {
   return 'R$ ' + Number(n || 0).toLocaleString('pt-BR');
 }
@@ -969,55 +959,11 @@ const PAGES = [
 
 {
   path: '/precificacao/propostas/:id', section: '5. Precificação', title: 'Editor de Proposta', access: 'Funcionalidade completa', chrome: 'app', module: 'precificacao',
-  render: (params) => {
-    const d = PROPOSTAS_DETALHE[params && params.id] || PROPOSTAS_DETALHE['1'];
-    return `
+  aoAbrir: (params) => Precificacao.abrirEditor(params.id), // carrega a proposta da API e monta o editor
+  render: () => `
   ${meta('/app/precificacao/propostas/:id', 'Funcionalidade completa')}
-  <div class="page-header"><div><div class="t-h3"><span class="hide-app">Editor de Proposta</span><span class="only-app">Proposta</span></div><div class="page-sub">${d.cliente}</div></div>
-    <div class="row" style="gap:8px;"><button class="btn btn-ghost hide-app" onclick="Venturi.aviso('Download do PDF iniciado')">${ic('download', {size:16})} PDF</button><button class="btn btn-secondary hide-app" onclick="Venturi.aviso('Proposta enviada por e-mail para o cliente')">${ic('mail', {size:16})} Enviar por e-mail</button><button class="btn btn-primary" onclick="Venturi.aviso('Link público copiado')">${ic('link', {size:16})} <span class="hide-app">Copiar link público</span><span class="only-app">Compartilhar link</span></button></div>
-  </div>
-  <div class="card only-app">
-    <div class="t-label text-secondary" style="margin-bottom:6px;">CLIENTE</div>
-    <div style="margin-bottom:2px;"><b>${d.cliente}</b></div>
-    <div class="t-caption text-secondary" style="margin-bottom:var(--spacing-4);">${d.email}</div>
-    <div class="table-wrap" style="margin-bottom:var(--spacing-3);"><table class="grid">
-      <tr><th>Item</th><th>Qtd</th><th>Valor</th></tr>
-      <tr><td>Logotipo + variações</td><td>1</td><td class="mono">1.800</td></tr>
-      <tr><td>Manual de marca</td><td>1</td><td class="mono">900</td></tr>
-    </table></div>
-    <div class="row" style="justify-content:space-between;"><span class="text-secondary">Total</span><b>R$ 2.700,00</b></div>
-  </div>
-  <div class="row hide-app" style="gap:var(--spacing-6); align-items:flex-start; flex-wrap:wrap;">
-    <div class="stack" style="flex:1; min-width:320px; gap:var(--spacing-4);">
-      <div class="card">
-        <div class="card-title">Dados do cliente</div>
-        <label class="field"><span class="field-label">Nome</span><input class="input" value="${d.cliente}"></label>
-        <label class="field"><span class="field-label">E-mail</span><input class="input" value="${d.email}"></label>
-      </div>
-      <div class="card">
-        <div class="card-title">Itens da proposta</div>
-        <div class="table-wrap"><table class="grid">
-          <tr><th>Descrição</th><th>Qtd</th><th>Valor</th></tr>
-          <tr><td>Logotipo + variações</td><td>1</td><td class="mono">1.800</td></tr>
-          <tr><td>Manual de marca</td><td>1</td><td class="mono">900</td></tr>
-        </table></div>
-      </div>
-      <div class="card">
-        <div class="row" style="justify-content:space-between;"><div class="card-title" id="texto-apresentacao-label">Texto de apresentação</div><button class="btn btn-accent btn-sm" onclick="Venturi.gerarTextoProposta(this)">${ic('sparkles', {size:14})} Gerar com IA</button></div>
-        <textarea class="input" rows="4" aria-labelledby="texto-apresentacao-label">Olá! Preparei esta proposta pensando em fortalecer o negócio da ${d.cliente}...</textarea>
-      </div>
-    </div>
-    <div class="card" style="flex:1; min-width:280px; background:var(--color-bg-secondary-auto);">
-      <div class="t-label text-secondary" style="margin-bottom:8px;">PREVIEW DO PDF</div>
-      <div style="background:#fff; border-radius:var(--borderRadius-md); padding:var(--spacing-4); min-height:320px; box-shadow:var(--shadow-sm);">
-        <div class="t-h4">Proposta: ${d.cliente}</div>
-        <div class="hr"></div>
-        <p class="t-caption text-secondary">Total: R$ 2.700,00</p>
-      </div>
-    </div>
-  </div>
-  `;
-  },
+  <div id="ed-conteudo"><p class="text-secondary">Carregando...</p></div>
+  `,
 },
 
 // ===================== 6. MÓDULO COMUNIDADE =====================
