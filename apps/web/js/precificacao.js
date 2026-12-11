@@ -41,7 +41,10 @@ const Precificacao = (function () {
   function dataBR(valor) {
     if (!valor) return '';
     const s = String(valor);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const [a, m, d] = s.split('-'); return `${d}/${m}/${a}`; } // DATE sem fuso
+    // A API devolve as datas como texto no fuso do banco ("2026-12-26" ou "2026-12-26 14:14:38").
+    // Lê o dia direto do texto: new Date() converteria fuso (e o Safari não entende o espaço).
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
     return new Date(s).toLocaleDateString('pt-BR');
   }
 
@@ -553,6 +556,12 @@ const Precificacao = (function () {
       `<button type="button" class="btn btn-ghost btn-sm" onclick="Precificacao.mudarStatusEditor('${s}')">${ACAO_STATUS[s]}</button>`).join('');
 
     let avisoTopo = '';
+    // Enviada ou visualizada ainda pode ser editada, e o cliente vê a mudança no mesmo link
+    if (['enviada', 'visualizada'].includes(p.status)) {
+      avisoTopo = `Esta proposta já foi ${p.status === 'visualizada' ? 'vista pelo cliente' : 'enviada'}. ` +
+        'O que você salvar aparece na hora no mesmo link.' +
+        (p.vencida ? `<br>Ela venceu em ${dataBR(p.valida_ate)}: o cliente não consegue mais aceitar. Volte para rascunho e envie de novo.` : '');
+    }
     if (p.status === 'aceita') avisoTopo = `Proposta aceita em ${dataBR(p.aceita_em)}. Ela não pode mais ser editada.`;
     if (p.status === 'recusada') {
       avisoTopo = `Proposta recusada em ${dataBR(p.recusada_em)}. Ela não pode mais ser editada.` +
@@ -704,7 +713,7 @@ const Precificacao = (function () {
     try {
       const r = await VenturiAPI.api('/propostas/' + encodeURIComponent(ed.proposta.id), { metodo: 'PATCH', corpo });
       mostrarEditor(r.proposta);
-      if (!silencioso) aviso('Proposta salva');
+      if (!silencioso) aviso(['enviada', 'visualizada'].includes(r.proposta.status) ? 'Proposta salva. O cliente já vê a mudança no link.' : 'Proposta salva');
       return r.proposta;
     } catch (e) {
       avisarErro(e);
