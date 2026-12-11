@@ -57,13 +57,24 @@ export function faixas(custo, { imposto, margem, urgente = false }) {
 }
 
 // (5) Custo base de cada tipo de cobrança
+
+// Custo zero dá preço zero nas 3 faixas: acontece quando a pessoa ainda não
+// cadastrou custos fixos nem pró-labore. Melhor avisar do que mostrar R$ 0,00.
+function exigirCusto(custo) {
+  if (!(custo > 0)) {
+    throw new ErroValidacao('O custo deu R$ 0,00. Cadastre seus custos fixos ou informe o pró-labore na configuração da calculadora.');
+  }
+}
+
 export function calcularHora({ ch, imposto, margem }) {
+  exigirCusto(ch);
   return { custo_base: r2(ch), faixas: faixas(ch, { imposto, margem }) };
 }
 
 // c = horas × CH + custos variáveis; prazo menor que 7 dias = urgente
 export function calcularServico({ ch, horas, custosVariaveis = 0, prazoDias = null, imposto, margem }) {
   const custo = horas * ch + custosVariaveis;
+  exigirCusto(custo);
   const urgente = prazoDias !== null && prazoDias < PRAZO_URGENTE_DIAS;
   return { custo_base: r2(custo), urgente, faixas: faixas(custo, { imposto, margem, urgente }) };
 }
@@ -72,6 +83,7 @@ export function calcularServico({ ch, horas, custosVariaveis = 0, prazoDias = nu
 export function calcularProduto({ ch, material = 0, outros = 0, minutos = 0, imposto, margem }) {
   const maoDeObra = (minutos / 60) * ch;
   const custo = material + outros + maoDeObra;
+  exigirCusto(custo);
   return { custo_base: r2(custo), mao_de_obra: r2(maoDeObra), faixas: faixas(custo, { imposto, margem }) };
 }
 

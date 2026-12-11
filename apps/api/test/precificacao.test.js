@@ -58,6 +58,16 @@ test('preço por produto (R$ 40 + R$ 5 + 30 min, margem 40%)', () => {
   assert.deepEqual(r.faixas, { minimo: 64.32, ideal: 111.96, premium: 145.55 });
 });
 
+test('custo zero (sem custos e sem pró-labore) dá erro em vez de preço R$ 0,00', () => {
+  const ch = custoHora({ cfm: 0, proLabore: 0, horasMes: 120 });
+  assert.throws(() => calcularHora({ ch, imposto: IMP, margem: 0.30 }), /custo deu R\$ 0,00/);
+  assert.throws(() => calcularServico({ ch, horas: 10, imposto: IMP, margem: 0.30 }), /custo deu R\$ 0,00/);
+  assert.throws(() => calcularProduto({ ch, minutos: 30, imposto: IMP, margem: 0.30 }), /custo deu R\$ 0,00/);
+  // com custo de verdade funciona, mesmo com a hora zerada
+  assert.equal(calcularServico({ ch, horas: 10, custosVariaveis: 90, imposto: 0, margem: 0 }).custo_base, 90);
+  assert.equal(calcularProduto({ ch, material: 40, imposto: 0, margem: 0 }).custo_base, 40);
+});
+
 test('markup divisor: a margem é mesmo 30% do preço', () => {
   const { ideal } = faixas(100, { imposto: 0.06, margem: 0.30 });
   assert.equal(ideal, 156.25);
