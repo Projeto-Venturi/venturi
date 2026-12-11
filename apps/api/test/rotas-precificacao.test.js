@@ -94,7 +94,7 @@ test('custo de outra pessoa → 404 (editar e excluir)', async () => {
 });
 
 test('proposta de outra pessoa → 404 (ver, editar, mudar status, excluir, novo link)', async () => {
-  banco([/FROM propostas WHERE id = \? AND usuario_id = \?/, () => [[]]], [/UPDATE propostas SET token_publico/, () => [{ affectedRows: 0 }]]);
+  banco([/FROM propostas p WHERE p\.id = \? AND p\.usuario_id = \?/, () => [[]]], [/UPDATE propostas SET token_publico/, () => [{ affectedRows: 0 }]]);
   const intrusa = '99999999-9999-9999-9999-999999999999';
   const id = '/propostas/22222222-2222-2222-2222-222222222222';
   for (const [metodo, rota, corpo] of [
@@ -108,7 +108,7 @@ test('proposta de outra pessoa → 404 (ver, editar, mudar status, excluir, novo
 });
 
 test('listas filtram pelo usuário logado', async () => {
-  banco([/FROM custos_fixos/, () => [[]]], [/SUM\(valor\)/, () => [[{ total: 0 }]]], [/FROM custos_variaveis/, () => [[]]], [/FROM config_precificacao/, () => [[]]],
+  banco([/CURRENT_DATE, '%Y-%m'\) AS mes/, () => [[{ mes: '2026-12' }]]], [/FROM custos_fixos/, () => [[]]], [/SUM\(valor\)/, () => [[{ total: 0 }]]], [/FROM custos_variaveis/, () => [[]]], [/FROM config_precificacao/, () => [[]]],
     [/FROM propostas/, () => [[]]], [/SELECT plano FROM usuarios/, () => [[{ plano: 'pro' }]]]);
   for (const rota of ['/custos-fixos', '/custos-variaveis?mes=2026-12', '/precificacao/config', '/precificacao/resumo', '/propostas', '/propostas/funil']) {
     assert.equal((await chamar('GET', rota)).status, 200, rota);
@@ -190,7 +190,8 @@ test('proposta inválida → 400', async () => {
 // =====================================================================
 
 function bancoComProposta(p, itens = [{ id: 1, descricao: 'Logo', quantidade: '1.00', valor_unitario: '1800.00', valor_total: '1800.00', ordem: 0 }]) {
-  banco([/SELECT \* FROM propostas WHERE id = \? AND usuario_id = \?/, () => [[p]]], [/FROM itens_proposta/, () => [itens]]);
+  banco([/FROM propostas p WHERE p\.id = \? AND p\.usuario_id = \?/, () => [[p]]], [/FROM itens_proposta/, () => [itens]],
+    [/UPDATE propostas SET status = \?/, () => [{ affectedRows: 1 }]]);
 }
 
 test('editar proposta aceita ou recusada → 409', async () => {
@@ -249,7 +250,11 @@ function bancoPublico(p) {
   banco(
     [/FROM propostas p JOIN usuarios u/, (params) => [params[0] === atual.token_publico && atual.status !== 'rascunho' ? [{ ...atual }] : []]],
     [/UPDATE propostas SET status = 'visualizada'/, () => { atual.status = 'visualizada'; atual.visualizada_em = new Date('2026-12-11T10:00:00Z'); return [{ affectedRows: 1 }]; }],
-    [/UPDATE propostas SET \?/, (params) => { Object.assign(atual, params[0]); return [{ affectedRows: 1 }]; }],
+    [/SET status = 'aceita', aceita_em = NOW\(\)/, () => { Object.assign(atual, { status: 'aceita', aceita_em: '2026-12-11 10:05:00' }); return [{ affectedRows: 1 }]; }],
+    [/SET status = 'recusada', recusada_em = NOW\(\), motivo_recusa = \?/, (params) => {
+      Object.assign(atual, { status: 'recusada', recusada_em: '2026-12-11 10:05:00', motivo_recusa: params[0] });
+      return [{ affectedRows: 1 }];
+    }],
     [/FROM itens_proposta/, () => [[{ descricao: 'Logo', quantidade: '1.00', valor_unitario: '1800.00', valor_total: '1800.00' }]]],
   );
   return atual;
@@ -310,10 +315,36 @@ test('aceitar e recusar pelo link', async () => {
   assert.equal(atual.motivo_recusa, 'Prazo curto');
 });
 
-test('proposta vencida não pode ser aceita → 409', async () => {
-  const enviadaHa20Dias = new Date(Date.now() - 20 * 24 * 3600 * 1000);
-  bancoPublico(proposta({ status: 'enviada', enviada_em: enviadaHa20Dias, validade_dias: 15 }));
+test('proposta vencida (o MySQL calcula) não pode ser aceita → 409', async () => {
+  bancoPublico(proposta({ status: 'enviada', enviada_em: '2026-11-11 10:00:00', valida_ate: '2026-11-26 10:00:00', vencida: 1 }));
   const r = await chamar('POST', `/publico/propostas/${TOKEN_PUBLICO}/aceitar`, { semLogin: true });
   assert.equal(r.status, 409);
-  assert.match(r.corpo.erro, /venceu/);
+  assert.match(r.corpo.erro, /venceu em 26\/11\/2026/);
+  assert.ok(consultas.some((c) => /DATE_ADD\(p\.enviada_em, INTERVAL p\.validade_dias DAY\)/.test(c.sql)), 'validade calculada no SQL');
+});
+
+// Revisão da Júlia: a validade vinha em UTC ("...T14:14:38.000Z") e as outras datas no fuso do banco
+test('valida_ate volta no formato do banco, sem converter fuso', async () => {
+  bancoPublico(proposta({ status: 'visualizada', enviada_em: '2026-12-11 14:14:38', valida_ate: '2026-12-26 14:14:38', vencida: 0 }));
+  let r = await chamar('GET', '/publico/propostas/' + TOKEN_PUBLICO, { semLogin: true });
+  assert.equal(r.corpo.proposta.valida_ate, '2026-12-26 14:14:38');
+  assert.equal(r.corpo.proposta.vencida, false);
+  bancoComProposta(proposta({ status: 'enviada', enviada_em: '2026-12-11 14:14:38', valida_ate: '2026-12-26 14:14:38', vencida: 0 }));
+  r = await chamar('GET', '/propostas/22222222-2222-2222-2222-222222222222');
+  assert.equal(r.corpo.proposta.valida_ate, '2026-12-26 14:14:38');
+  assert.equal(r.corpo.proposta.vencida, false);
+});
+
+test('datas gravadas com NOW() do MySQL, nunca com a hora do servidor da API', async () => {
+  const semDataDoJs = () => consultas.every((c) => !c.params.some((x) => x instanceof Date || (x && typeof x === 'object' && Object.values(x).some((v) => v instanceof Date))));
+  for (const [atual, novo, coluna] of [['rascunho', 'enviada', 'enviada_em = NOW()'], ['enviada', 'aceita', 'aceita_em = NOW()'], ['visualizada', 'recusada', 'recusada_em = NOW()']]) {
+    bancoComProposta(proposta({ status: atual }));
+    const r = await chamar('PATCH', '/propostas/22222222-2222-2222-2222-222222222222/status', { corpo: { status: novo } });
+    assert.equal(r.status, 200, `${atual} → ${novo}`);
+    assert.ok(consultas.some((c) => c.sql.includes(coluna)), coluna);
+    assert.ok(semDataDoJs(), 'mandou uma data do JavaScript para o banco');
+  }
+  bancoPublico(proposta({ status: 'enviada', enviada_em: '2026-12-11 10:00:00' }));
+  await chamar('POST', `/publico/propostas/${TOKEN_PUBLICO}/aceitar`, { semLogin: true });
+  assert.ok(semDataDoJs());
 });

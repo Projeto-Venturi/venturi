@@ -4,9 +4,9 @@ Resultado em 11/12/2026. Para rodar os testes automáticos, dentro de `apps/api`
 
 | Tipo | Onde | Quantos | Resultado |
 |---|---|---|---|
-| Fórmulas da calculadora | `test/precificacao.test.js` | 13 | 13 passaram |
-| Rotas da API (casos de erro) | `test/rotas-precificacao.test.js` | 20 | 20 passaram |
-| Telas no navegador | Chrome, com uma API simulada (fora do repositório) | 99 verificações | todas passaram |
+| Fórmulas da calculadora | `test/precificacao.test.js` | 12 | 12 passaram |
+| Rotas da API (casos de erro) | `test/rotas-precificacao.test.js` | 22 | 22 passaram |
+| Telas no navegador | Chrome, com uma API simulada (fora do repositório) | 101 verificações | todas passaram |
 | PDF | Chrome e Edge | 13 verificações em cada | todas passaram |
 | SQL no MySQL de verdade | banco local ou da escola | - | **pendente** |
 
@@ -55,7 +55,10 @@ migração 002 aplicada.
 | Abrir o link duas vezes | visualizada só na 1ª; visualizada_em não muda | ok |
 | Aceitar e depois recusar a mesma proposta | 200, depois 409 | 200, 409 |
 | Recusar com motivo | grava o motivo | ok |
-| Aceitar proposta vencida | 409 "venceu" | 409 |
+| Aceitar proposta vencida (o MySQL calcula `vencida`) | 409 "venceu em dd/mm/aaaa" | 409 |
+| `valida_ate` no editor e no link | texto no fuso do banco ("2026-12-26 14:14:38"), sem `Z` | ok |
+| Datas de envio, aceite e recusa | gravadas com `NOW()` do MySQL, nunca com a hora do servidor da API | ok |
+| `/precificacao/resumo` sem `?mes=` | mês atual vem do banco (`CURRENT_DATE`) | ok |
 
 ## 3. Telas (Chrome, Web e App)
 
@@ -64,6 +67,6 @@ migração 002 aplicada.
 | Custos | listar, total mensal (anual/único ÷ 12), adicionar, editar, excluir, erro da API no pop-up, filtro de mês, projeto da API, texto do usuário escapado | 19 de 19 |
 | Calculadora | campos automáticos, configuração, 3 abas com os números do documento, urgência, erro de horas, "Usar na proposta" | 20 de 20 |
 | Funil | 5 colunas com soma, taxa de conversão, filtros, nova proposta, item da calculadora, select de status no app, limites do Free | 19 de 19 |
-| Editor | carregar, itens editáveis, total ao vivo, salvar, erro de item, item da calculadora, copiar link (marca enviada), novo link, somente leitura quando aceita, excluir | 25 de 25 |
+| Editor | carregar, itens editáveis, total ao vivo, salvar, erro de item, item da calculadora, copiar link (marca enviada), aviso de que o cliente vê a mudança, validade em dd/mm/aaaa, novo link, somente leitura quando aceita, excluir | 27 de 27 |
 | Página pública | sem login, visualizada ao abrir, aceitar, recusar com motivo, rascunho e token inválido, marca do Free, celular | 16 de 16 |
 | PDF (Chrome e Edge) | só a proposta no papel, sem botões e menus, nome do arquivo, `?imprimir=1`, não muda o status, modo escuro, 2 páginas sem cortar linha | 13 de 13 em cada |
