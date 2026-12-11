@@ -129,8 +129,16 @@ const VenturiAPI = (function () {
     return api('/auth/me/plano');
   }
 
+  // Pagamento simulado: só troca o plano ('pro' ou 'free'). Devolve { plano, limites, uso }.
+  async function mudarPlano(novo) {
+    const r = await api('/auth/me/plano', { metodo: 'PATCH', corpo: { plano: novo } });
+    const u = usuarioSalvo();
+    if (u) guardarUsuario({ ...u, plano: r.plano });
+    return r;
+  }
+
   return {
     api, cadastrar, entrar, sair, usuarioAtual, usuarioSalvo, logado: () => !!localStorage.getItem(K_REFRESH),
-    atualizarPerfil, trocarSenha, excluirConta, plano,
+    atualizarPerfil, trocarSenha, excluirConta, plano, mudarPlano,
   };
 })();

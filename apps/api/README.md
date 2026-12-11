@@ -29,6 +29,7 @@ Funciona com dois tokens:
 | PATCH | `/auth/me/senha` | `senhaAtual, novaSenha, plataforma?` (Bearer) | `200 { accessToken, refreshToken }` (encerra as sessões nos outros aparelhos) |
 | DELETE | `/auth/me` | `senha` (Bearer) | `204` (apaga a conta e tudo dela, em cascata) |
 | GET | `/auth/me/plano` | (Bearer) | `200 { plano, limites, uso }` (`null` nos limites = ilimitado) |
+| PATCH | `/auth/me/plano` | `plano` (`free` ou `pro`) (Bearer) | `200 { plano, limites, uso }` (pagamento **simulado**: só troca o plano) |
 
 `plataforma` aceita `web`, `mobile` ou `desktop` (padrão `web`).
 
@@ -83,6 +84,7 @@ await VenturiAPI.atualizarPerfil({ nome, nicho, avatar_url });
 await VenturiAPI.trocarSenha(senhaAtual, novaSenha);
 await VenturiAPI.excluirConta(senha);
 const { plano, limites, uso } = await VenturiAPI.plano();
+await VenturiAPI.mudarPlano('pro'); // ou 'free' (pagamento simulado)
 ```
 
 Uma página que precisa buscar dados ao abrir pode ter `aoAbrir: () => Venturi.minhaFuncao()` no `pages.js` (veja `/configuracoes`).

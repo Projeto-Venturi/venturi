@@ -436,7 +436,7 @@ const PAGES = [
     <h2 class="t-h2" style="text-align:center;margin-bottom:var(--spacing-6);">Planos e preços</h2>
     <div class="grid-auto" style="grid-template-columns:repeat(2,1fr); max-width:720px; margin:0 auto;">
       <div class="card"><div class="t-label text-secondary">FREE</div><div class="t-h2">R$ 0</div><p class="text-secondary t-caption">3 projetos ativos, tarefas ilimitadas, 5 propostas/mês, 20 mensagens de IA/dia</p><a class="btn btn-secondary btn-block" style="margin-top:12px;" href="#/cadastro">Começar</a></div>
-      <div class="card" style="border-color:var(--color-accent-auto); box-shadow:var(--shadow-brand);"><div class="t-label" style="color:var(--color-accent-auto)">PRO</div><div class="t-h2" style="white-space:nowrap;">R$ 29,90<span class="t-caption text-secondary"> /mês</span></div><p class="text-secondary t-caption">ou R$ 299/ano (2 meses grátis). Projetos e propostas ilimitados, PDF sem marca, 60 mensagens de IA/dia</p><a class="btn btn-primary btn-block" style="margin-top:12px;" href="#/cadastro">Assinar Pro</a></div>
+      <div class="card" style="border-color:var(--color-accent-auto); box-shadow:var(--shadow-brand);"><div class="t-label" style="color:var(--color-accent-auto)">PRO</div><div class="t-h2" style="white-space:nowrap;">R$ 29,90<span class="t-caption text-secondary"> /mês</span></div><p class="text-secondary t-caption">ou R$ 299/ano (2 meses grátis). Projetos e propostas ilimitados, PDF sem marca, 60 mensagens de IA/dia</p><a class="btn btn-primary btn-block" style="margin-top:12px;" href="#/cadastro" onclick="Venturi.assinarProLanding(event)">Assinar Pro</a></div>
     </div>
   </section>
 
@@ -1299,7 +1299,7 @@ const PAGES = [
         <div class="row" style="justify-content:space-between;"><span>Modo escuro</span><button class="btn btn-ghost btn-sm" onclick="window.Venturi.toggleDark()">${ic('moon', {size:16})} Alternar</button></div>
       </div>
       <div class="card" id="config-plano">
-        <div class="row" style="justify-content:space-between;"><div><div class="card-title" id="plano-titulo">Plano atual: ...</div><div class="text-secondary t-caption" id="plano-uso">Carregando...</div></div><button class="btn btn-primary only-web" onclick="Venturi.aviso('Plano Pro: R$ 29,90/mês ou R$ 299/ano. Nesta versão o pagamento é simulado.')">Fazer upgrade</button><button class="btn btn-secondary not-web" onclick="Venturi.aviso('Abrindo o Venturi no navegador...')">${ic('external-link', {size:16})} Gerenciar na Web</button></div>
+        <div class="row" style="justify-content:space-between;"><div><div class="card-title" id="plano-titulo">Plano atual: ...</div><div class="text-secondary t-caption" id="plano-uso">Carregando...</div></div><button class="btn btn-primary only-web" id="plano-botao" hidden onclick="Venturi.abrirModalPlano()">Assinar Pro</button><button class="btn btn-secondary not-web" onclick="Venturi.aviso('Abrindo o Venturi no navegador...')">${ic('external-link', {size:16})} Gerenciar na Web</button></div>
         <div class="progress" style="margin-top:10px;"><span id="plano-barra" style="width:0%"></span></div>
       </div>
       <div class="card" id="config-notificacoes">
@@ -1313,6 +1313,44 @@ const PAGES = [
         <button class="btn only-web" style="color:var(--color-semantic-status-error); border:1px solid var(--color-semantic-status-error); background:transparent;" onclick="Venturi.confirmDeleteAccount()">Excluir conta</button>
         <button class="btn btn-secondary not-web" onclick="Venturi.aviso('Abrindo o Venturi no navegador...')">${ic('external-link', {size:16})} Excluir conta pela Web</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="assinar-modal-overlay" style="display:none;" onclick="if(event.target===this) Venturi.fecharModalPlano()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="assinar-modal-title" style="max-width:440px;">
+      <div class="modal-head" style="border-bottom:none; margin-bottom:var(--spacing-3);">
+        <div class="modal-icon">${ic('sparkles')}</div>
+        <div class="t-h4 modal-title" id="assinar-modal-title">Assinar o Venturi Pro</div>
+        <button type="button" class="modal-close-btn" onclick="Venturi.fecharModalPlano()" aria-label="Fechar">${ic('x')}</button>
+      </div>
+      <form novalidate onsubmit="Venturi.assinarPro(event)">
+        <p class="text-secondary" style="margin-bottom:var(--spacing-3);">Projetos e propostas ilimitados, funil de propostas, PDF sem marca e 60 mensagens de IA por dia.</p>
+        <p class="form-erro" id="assinar-erro" role="alert" hidden></p>
+        <div class="checkbox-row" style="margin-bottom:8px;"><input type="radio" name="ciclo" id="ciclo-mensal" value="mensal" checked><label for="ciclo-mensal"><b>Mensal</b>: R$ 29,90/mês</label></div>
+        <div class="checkbox-row" style="margin-bottom:var(--spacing-3);"><input type="radio" name="ciclo" id="ciclo-anual" value="anual"><label for="ciclo-anual"><b>Anual</b>: R$ 299/ano (2 meses grátis)</label></div>
+        <p class="t-caption text-secondary" style="margin-bottom:var(--spacing-3);">${ic('info', {size:14})} Versão de demonstração do TCC: o pagamento é simulado e nenhuma cobrança é feita.</p>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" onclick="Venturi.fecharModalPlano()">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Assinar Pro</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="free-modal-overlay" style="display:none;" onclick="if(event.target===this) Venturi.fecharModalPlano()">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="free-modal-title" style="max-width:420px;">
+      <div class="modal-head" style="border-bottom:none; margin-bottom:var(--spacing-3);">
+        <div class="t-h4 modal-title" id="free-modal-title">Voltar para o plano Free?</div>
+        <button type="button" class="modal-close-btn" onclick="Venturi.fecharModalPlano()" aria-label="Fechar">${ic('x')}</button>
+      </div>
+      <form novalidate onsubmit="Venturi.voltarParaFree(event)">
+        <p class="text-secondary" style="margin-bottom:var(--spacing-3);">Nada é apagado. Mas, se você tiver mais de 3 projetos ativos, só vai conseguir criar outro depois de concluir ou arquivar alguns. A IA volta para 20 mensagens por dia.</p>
+        <p class="form-erro" id="free-erro" role="alert" hidden></p>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" onclick="Venturi.fecharModalPlano()">Continuar no Pro</button>
+          <button type="submit" class="btn btn-secondary">Voltar para o Free</button>
+        </div>
+      </form>
     </div>
   </div>
 
