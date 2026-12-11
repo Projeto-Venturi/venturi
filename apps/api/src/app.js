@@ -7,6 +7,7 @@ import { rotasCustos } from './routes/custos.js';
 import { rotasPrecificacao } from './routes/precificacao.js';
 import { rotasPropostas } from './routes/propostas.js';
 import { rotasPublico } from './routes/publico.js';
+import { rotasChapeus } from './routes/chapeus.js';
 
 // Monta o app sem abrir porta: o index.js usa com o banco de verdade,
 // e os testes podem usar com um banco de mentira.
@@ -28,6 +29,7 @@ export function createApp({ pool, jwtSecret, corsOrigin = true, limitarTentativa
 
   app.use('/auth', rotasAuth({ pool, jwtSecret, limitarTentativas }));
   app.use(rotasProjetos({ pool, jwtSecret })); // /projetos, /tarefas e /subtarefas
+  app.use(rotasChapeus({ pool, jwtSecret })); // /chapeus
 
   // Precificação
   app.use(rotasCustos({ pool, jwtSecret }));        // /custos-fixos e /custos-variaveis

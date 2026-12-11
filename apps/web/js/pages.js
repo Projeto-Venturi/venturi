@@ -28,6 +28,47 @@ const PROJETOS = [
   { id: '4', name: 'Campanha de Lançamento', funcaoKey: 'vendas', progress: 20 },
 ];
 
+// Status de projeto (valor no banco → texto na tela)
+const STATUS_PROJETO = { ativo: 'Em andamento', pausado: 'Pausado', concluido: 'Concluído', arquivado: 'Arquivado' };
+
+// Colunas do quadro (status da tarefa no banco → título e cor)
+const COLUNAS_TAREFA = [
+  ['a_fazer', 'A fazer', 'var(--color-semantic-kanban-a-fazer)'],
+  ['em_andamento', 'Em andamento', 'var(--color-semantic-kanban-em-andamento)'],
+  ['concluido', 'Concluído', 'var(--color-semantic-kanban-concluido)'],
+];
+
+// Quadro de um projeto real: começa vazio e o app.js (carregarQuadro) preenche com a API.
+function quadroProjetoReal() {
+  return `
+    ${meta('/app/projetos/:id/quadro', 'Funcionalidade completa')}
+    <div class="page-header">
+      <div>
+        <div class="row" style="gap:10px; flex-wrap:wrap;">
+          <div class="t-h3" id="quadro-titulo">Carregando...</div>
+          <span id="quadro-funcao"></span>
+          ${offlineBadge()}
+        </div>
+        <div class="page-sub" id="quadro-sub"></div>
+      </div>
+      <div class="row hide-app" style="gap:8px;" id="quadro-acoes" hidden>
+        <button class="btn btn-secondary" onclick="Venturi.editarProjetoAtual()">${ic('pencil', {size:16})} Editar</button>
+        <button class="btn btn-ghost" style="color:var(--color-semantic-status-error);" onclick="Venturi.excluirProjetoAtual()">${ic('trash-2', {size:16})} Excluir</button>
+      </div>
+    </div>
+    <div class="kanban">
+      ${COLUNAS_TAREFA.map(([status, label, cor]) => `
+      <div class="kanban-col">
+        <div class="kanban-col-head" style="background:${cor}; color:#fff; padding:10px 14px; border-radius:var(--borderRadius-md); justify-content:space-between;">
+          <span class="t-label" style="color:#fff;">${label}</span>
+          <span id="quadro-conta-${status}" style="background:rgba(255,255,255,0.28); color:#fff; padding:1px 9px; border-radius:var(--borderRadius-full); font-size:12px; font-weight:600;">0</span>
+        </div>
+        <div class="stack" style="gap:var(--spacing-3);" id="quadro-col-${status}" data-cor="${cor}"></div>
+      </div>`).join('')}
+    </div>
+  `;
+}
+
 const PROPOSTA_COLORS = {
   rascunho: 'var(--color-semantic-proposta-rascunho)',
   enviada: 'var(--color-semantic-proposta-enviada)',
@@ -653,32 +694,31 @@ const PAGES = [
 
 {
   path: '/projetos', section: '4. Organização', title: 'Projetos', access: 'Funcionalidade completa', chrome: 'app', module: 'organizacao',
+  aoAbrir: () => Venturi.carregarProjetos(), // busca os projetos reais na API
   render: () => `
   ${meta('/app/projetos', 'Funcionalidade completa')}
-  <div class="page-header"><div><div class="row" style="gap:10px;"><div class="t-h3">Projetos</div>${offlineBadge()}</div><div class="page-sub">Todos os seus projetos ativos</div></div><button class="btn btn-primary hide-app" onclick="Venturi.openFormModal('Novo projeto', novoProjetoModalBody(), 'Criar projeto', 'folder', 'Organize um novo projeto e defina quem cuida dele daqui pra frente.')">+ Novo projeto</button><button class="btn btn-primary only-app" onclick="Venturi.openFormModal('Tarefa rápida', novaTarefaModalBody('A fazer'), 'Adicionar tarefa', 'list-checks', 'Anote uma tarefa agora e organize depois.')">+ Tarefa rápida</button></div>
+  <div class="page-header"><div><div class="row" style="gap:10px;"><div class="t-h3">Projetos</div>${offlineBadge()}</div><div class="page-sub">Todos os seus projetos</div></div><button class="btn btn-primary hide-app" onclick="Venturi.abrirFormProjeto()">+ Novo projeto</button><button class="btn btn-primary only-app" onclick="Venturi.openFormModal('Tarefa rápida', novaTarefaModalBody('A fazer'), 'Adicionar tarefa', 'list-checks', 'Anote uma tarefa agora e organize depois.')">+ Tarefa rápida</button></div>
   <div class="row hide-app" style="gap:var(--spacing-3); margin-bottom:var(--spacing-5); flex-wrap:wrap;">
-    <input class="input" style="max-width:260px;" placeholder="Buscar projeto..." aria-label="Buscar projeto">
-    <select class="input" style="max-width:160px;" aria-label="Filtrar por status"><option>Status: todos</option><option>Em andamento</option><option>Concluído</option></select>
-    <select class="input" style="max-width:160px;" aria-label="Filtrar por função"><option>Função: todas</option>${Object.values(FUNCOES).map(h => `<option>${h.label}</option>`).join('')}</select>
+    <input class="input" id="proj-busca" style="max-width:260px;" placeholder="Buscar projeto..." aria-label="Buscar projeto" oninput="Venturi.filtrarProjetos()">
+    <select class="input" id="proj-status" style="max-width:260px;" aria-label="Filtrar por status" onchange="Venturi.filtrarProjetos()"><option value="">Status: todos (sem arquivados)</option>${Object.entries(STATUS_PROJETO).map(([v, s]) => `<option value="${v}">${s}</option>`).join('')}</select>
+    <select class="input" id="proj-funcao" style="max-width:160px;" aria-label="Filtrar por função" onchange="Venturi.filtrarProjetos()"><option value="">Função: todas</option>${Object.entries(FUNCOES).map(([k, h]) => `<option value="${k}">${h.label}</option>`).join('')}</select>
     <div class="row" style="gap:4px; margin-left:auto;">
       <button class="btn btn-ghost btn-sm" id="view-grid-btn" style="background:var(--color-bg-secondary-auto);" onclick="Venturi.setProjView('grid')">${ic('layout-grid', {size:16})} Grade</button>
       <button class="btn btn-ghost btn-sm" id="view-list-btn" onclick="Venturi.setProjView('list')">${ic('list', {size:16})} Lista</button>
     </div>
   </div>
   <div class="grid-auto" id="projetos-grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr));">
-    ${PROJETOS.map(p => `
-      <a class="card" href="#/projetos/${p.id}/quadro">
-        <div class="row" style="justify-content:space-between; margin-bottom:8px;">${funcaoTag(p.funcaoKey)}<span class="text-secondary t-caption">${p.progress}%</span></div>
-        <div class="card-title" style="font-size:var(--typography-size-base);">${p.name}</div>
-        <div class="progress" style="margin-top:8px;"><span style="width:${p.progress}%"></span></div>
-      </a>`).join('')}
+    <p class="text-secondary">Carregando projetos...</p>
   </div>
   `,
 },
 
 {
   path: '/projetos/:id/quadro', section: '4. Organização', title: 'Quadro de Tarefas do Projeto', access: 'Funcionalidade completa', chrome: 'app', module: 'organizacao',
+  // Projeto real (id da API): cabeçalho e tarefas vêm da API. Ids "1" a "4" = exemplo do protótipo.
+  aoAbrir: (params) => { if (!PROJETOS.some(p => p.id === params.id)) Venturi.carregarQuadro(params.id); },
   render: (params) => {
+    if (!PROJETOS.some(p => p.id === (params && params.id))) return quadroProjetoReal();
     const proj = PROJETOS.find(p => p.id === (params && params.id)) || PROJETOS[0];
     const col = (label, colorVar, cards) => `
       <div class="kanban-col">

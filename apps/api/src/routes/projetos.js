@@ -184,19 +184,34 @@ export function rotasProjetos({ pool, jwtSecret }) {
   // ---------------------------------------------------------------
 
   // GET /projetos  → { projetos: [...] }   (?status=ativo para filtrar)
+  // Cada projeto vem também com chapeu_tipo (financeiro, marketing...) e a contagem
+  // de tarefas (tarefas_total, tarefas_concluidas), para a listagem mostrar o progresso.
   router.get('/projetos', auth, async (req, res) => {
     const params = [req.usuarioId];
     let filtro = '';
     if (req.query.status) {
       if (!STATUS_PROJETO.includes(req.query.status)) falhar(`Status inválido. Use: ${STATUS_PROJETO.join(', ')}.`);
-      filtro = ' AND status = ?';
+      filtro = ' AND p.status = ?';
       params.push(req.query.status);
     }
     const [projetos] = await pool.query(
-      `SELECT * FROM projetos WHERE usuario_id = ?${filtro} ORDER BY created_at DESC`,
+      `SELECT p.*, c.tipo AS chapeu_tipo,
+              COUNT(t.id) AS tarefas_total,
+              COALESCE(SUM(t.status = 'concluido'), 0) AS tarefas_concluidas
+         FROM projetos p
+         LEFT JOIN chapeus c ON c.id = p.chapeu_id
+         LEFT JOIN tarefas t ON t.projeto_id = p.id
+        WHERE p.usuario_id = ?${filtro}
+        GROUP BY p.id
+        ORDER BY p.created_at DESC`,
       params,
     );
-    res.json({ projetos });
+    // O MySQL devolve SUM como texto: convertemos para número
+    res.json({
+      projetos: projetos.map((p) => ({
+        ...p, tarefas_total: Number(p.tarefas_total), tarefas_concluidas: Number(p.tarefas_concluidas),
+      })),
+    });
   });
 
   // POST /projetos  { titulo, descricao?, status?, prazo?, cor_hex?, chapeu_id? }  → 201 { projeto }

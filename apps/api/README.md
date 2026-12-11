@@ -69,6 +69,13 @@ router.post('/propostas', auth, async (req, res) => {
 
 Projetos já fazem isso (ao criar e ao reativar um projeto concluído/arquivado). Só contam os projetos `ativo` e `pausado`.
 
+## Projetos e chapéus
+
+As rotas de projetos, tarefas e subtarefas estão em [`src/routes/projetos.js`](src/routes/projetos.js), que é o modelo para as outras rotas. Cada rota tem um comentário com o formato.
+
+- `GET /projetos` também devolve, em cada projeto, `chapeu_tipo` (`financeiro`, `marketing`...) e a contagem de tarefas `tarefas_total` / `tarefas_concluidas`. A tela de projetos usa isso para mostrar a função e o progresso.
+- `GET /chapeus` devolve `{ chapeus: [{ id, tipo, cor_hex, nome_custom }] }`, os 4 chapéus/funções do usuário. Use o `id` no campo `chapeu_id` do projeto.
+
 ## Front (JS puro)
 
 O arquivo [`apps/web/js/venturi-api.js`](../web/js/venturi-api.js) cuida dos tokens e da renovação. Ele já está incluído no `index.html` do front. Para usar:

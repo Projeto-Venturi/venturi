@@ -698,9 +698,37 @@ function openFormModal(title, bodyHtml, submitLabel, iconName, subtitle, onSubmi
   formModalOnSubmit = typeof onSubmit === 'function' ? onSubmit : null;
   if (window.lucide) lucide.createIcons();
 }
-function submitFormModal() {
-  if (typeof formModalOnSubmit === 'function') formModalOnSubmit();
+// Se o onSubmit for assíncrono (chama a API), espera terminar. Se der erro,
+// mostra a mensagem dentro do pop-up e deixa ele aberto para a pessoa corrigir.
+async function submitFormModal() {
+  if (typeof formModalOnSubmit === 'function') {
+    const btn = document.getElementById('form-modal-submit');
+    const textoBtn = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Aguarde...';
+    try {
+      await formModalOnSubmit();
+    } catch (e) {
+      mostrarErroFormModal(e.message);
+      return;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = textoBtn;
+    }
+  }
   closeFormModal();
+}
+function mostrarErroFormModal(msg) {
+  const body = document.getElementById('form-modal-body');
+  let el = body.querySelector('.form-erro');
+  if (!el) {
+    el = document.createElement('p');
+    el.className = 'form-erro';
+    el.setAttribute('role', 'alert');
+    body.prepend(el);
+  }
+  el.textContent = msg;
+  el.hidden = false;
 }
 function closeFormModal() {
   document.getElementById('form-modal-overlay').style.display = 'none';
@@ -1220,6 +1248,187 @@ function setProjView(mode) {
   listBtn.style.background = mode === 'list' ? 'var(--color-bg-secondary-auto)' : 'transparent';
 }
 
+// ---------------- Projetos (dados reais da API) ----------------
+let projetosCarregados = []; // o que veio de GET /projetos (os filtros trabalham em cima disso)
+let chapeusDoUsuario = [];   // [{ id, tipo }] de GET /chapeus, para escolher a função
+let projetoAtual = null;     // projeto aberto no quadro
+
+// Data "AAAA-MM-DD" → "DD/MM/AAAA"
+function dataBR(d) {
+  if (!d) return '';
+  const [a, m, dia] = String(d).slice(0, 10).split('-');
+  return `${dia}/${m}/${a}`;
+}
+
+function funcaoTagOuNada(tipo) {
+  return FUNCOES[tipo] ? funcaoTag(tipo) : '<span class="t-caption text-secondary">Sem função</span>';
+}
+
+function cardProjeto(p) {
+  const total = p.tarefas_total || 0;
+  const feitas = p.tarefas_concluidas || 0;
+  const pct = total ? Math.round(feitas / total * 100) : 0;
+  const status = p.status !== 'ativo' ? `<span class="badge">${STATUS_PROJETO[p.status]}</span>` : '';
+  const prazo = p.prazo ? ` · prazo ${dataBR(p.prazo)}` : '';
+  return `
+    <a class="card" href="#/projetos/${encodeURIComponent(p.id)}/quadro">
+      <div class="row" style="justify-content:space-between; margin-bottom:8px; gap:8px;">${funcaoTagOuNada(p.chapeu_tipo)}<span class="row" style="gap:6px;">${status}<span class="text-secondary t-caption">${pct}%</span></span></div>
+      <div class="card-title" style="font-size:var(--typography-size-base);">${escapeHtml(p.titulo)}</div>
+      <div class="progress" style="margin-top:8px;"><span style="width:${pct}%"></span></div>
+      <div class="t-caption text-secondary" style="margin-top:6px;">${feitas} de ${total} tarefas concluídas${prazo}</div>
+    </a>`;
+}
+
+async function carregarProjetos() {
+  const grid = document.getElementById('projetos-grid');
+  try {
+    const { projetos } = await VenturiAPI.api('/projetos');
+    projetosCarregados = projetos;
+    filtrarProjetos();
+  } catch (e) {
+    if (grid) grid.innerHTML = `<p class="form-erro">${escapeHtml(e.message)}</p>`;
+  }
+}
+
+// Busca, status e função: filtra o que já foi carregado (sem ir de novo à API)
+function filtrarProjetos() {
+  const grid = document.getElementById('projetos-grid');
+  if (!grid) return; // a pessoa já saiu da tela
+  if (!projetosCarregados.length) {
+    grid.innerHTML = `<div class="card" style="grid-column:1/-1; text-align:center;">
+      <div class="card-title">Você ainda não tem projetos</div>
+      <p class="text-secondary" style="margin-bottom:var(--spacing-3);">Crie o primeiro para começar a organizar suas tarefas.</p>
+      <div><button class="btn btn-primary" onclick="Venturi.abrirFormProjeto()">+ Novo projeto</button></div>
+    </div>`;
+    return;
+  }
+  const busca = document.getElementById('proj-busca').value.trim().toLowerCase();
+  const status = document.getElementById('proj-status').value;
+  const funcao = document.getElementById('proj-funcao').value;
+  const lista = projetosCarregados.filter((p) =>
+    (status ? p.status === status : p.status !== 'arquivado')
+    && (!funcao || p.chapeu_tipo === funcao)
+    && (!busca || p.titulo.toLowerCase().includes(busca)));
+  grid.innerHTML = lista.length ? lista.map(cardProjeto).join('')
+    : '<p class="text-secondary">Nenhum projeto encontrado com esses filtros.</p>';
+}
+
+async function carregarChapeus() {
+  chapeusDoUsuario = (await VenturiAPI.api('/chapeus')).chapeus;
+  return chapeusDoUsuario;
+}
+
+// Pop-up de criar (sem projeto) ou editar (com projeto)
+function formProjetoBody(p) {
+  const v = (x) => escapeHtml(x || '');
+  const opcoesFuncao = '<option value="">Sem função</option>' + chapeusDoUsuario.map((c) =>
+    `<option value="${c.id}" ${p && p.chapeu_id === c.id ? 'selected' : ''}>${FUNCOES[c.tipo] ? FUNCOES[c.tipo].label : v(c.tipo)}</option>`).join('');
+  const opcoesStatus = Object.entries(STATUS_PROJETO).map(([s, label]) =>
+    `<option value="${s}" ${p && p.status === s ? 'selected' : ''}>${label}</option>`).join('');
+  return `
+    <label class="field"><span class="field-label">Nome do projeto</span><input class="input" id="pf-titulo" maxlength="120" placeholder="Ex: Identidade visual para..." value="${v(p && p.titulo)}"></label>
+    <label class="field"><span class="field-label">Função</span><select class="input" id="pf-chapeu">${opcoesFuncao}</select></label>
+    ${p ? `<label class="field"><span class="field-label">Status</span><select class="input" id="pf-status">${opcoesStatus}</select></label>` : ''}
+    <label class="field"><span class="field-label">Prazo (opcional)</span><input class="input" type="date" id="pf-prazo" value="${v(p && p.prazo && String(p.prazo).slice(0, 10))}"></label>
+    <label class="field"><span class="field-label">Descrição (opcional)</span><textarea class="input" rows="3" id="pf-descricao" placeholder="Detalhes do projeto...">${v(p && p.descricao)}</textarea></label>
+  `;
+}
+
+async function abrirFormProjeto(projeto) {
+  try {
+    await carregarChapeus();
+  } catch (e) {
+    aviso(e.message);
+    return;
+  }
+  openFormModal(
+    projeto ? 'Editar projeto' : 'Novo projeto',
+    formProjetoBody(projeto),
+    projeto ? 'Salvar' : 'Criar projeto',
+    'folder',
+    projeto ? '' : 'Organize um novo projeto e defina quem cuida dele daqui pra frente.',
+    () => salvarProjeto(projeto),
+  );
+  document.getElementById('pf-titulo').focus();
+}
+
+// Chamado pelo botão do pop-up. Se lançar erro, o pop-up mostra a mensagem e fica aberto.
+async function salvarProjeto(projeto) {
+  const titulo = document.getElementById('pf-titulo').value.trim();
+  if (!titulo) throw new Error('Informe o nome do projeto.');
+  const chapeu = document.getElementById('pf-chapeu').value;
+  const corpo = {
+    titulo,
+    chapeu_id: chapeu ? Number(chapeu) : null,
+    prazo: document.getElementById('pf-prazo').value || null,
+    descricao: document.getElementById('pf-descricao').value.trim() || null,
+  };
+  if (projeto) {
+    corpo.status = document.getElementById('pf-status').value;
+    await VenturiAPI.api('/projetos/' + encodeURIComponent(projeto.id), { metodo: 'PATCH', corpo });
+    aviso('Projeto salvo');
+    carregarQuadro(projeto.id);
+  } else {
+    await VenturiAPI.api('/projetos', { metodo: 'POST', corpo });
+    aviso('Projeto criado');
+    carregarProjetos();
+  }
+}
+
+// Quadro de um projeto real: cabeçalho + tarefas (só mostra; criar/mover tarefas fica com a P1)
+async function carregarQuadro(id) {
+  try {
+    const caminho = '/projetos/' + encodeURIComponent(id);
+    const [{ projeto }, { tarefas }] = await Promise.all([
+      VenturiAPI.api(caminho), VenturiAPI.api(caminho + '/tarefas'), carregarChapeus(),
+    ]);
+    const titulo = document.getElementById('quadro-titulo');
+    if (!titulo) return; // a pessoa já saiu da tela
+    projetoAtual = projeto;
+    const chapeu = chapeusDoUsuario.find((c) => c.id === projeto.chapeu_id);
+    titulo.textContent = projeto.titulo;
+    document.title = projeto.titulo + ' | Venturi';
+    document.getElementById('quadro-funcao').innerHTML = chapeu ? funcaoTag(chapeu.tipo) : '';
+    const partes = [`${tarefas.length} ${tarefas.length === 1 ? 'tarefa' : 'tarefas'}`, STATUS_PROJETO[projeto.status]];
+    if (projeto.prazo) partes.push('prazo ' + dataBR(projeto.prazo));
+    document.getElementById('quadro-sub').textContent = partes.join(' · ');
+    document.getElementById('quadro-acoes').hidden = false;
+    COLUNAS_TAREFA.forEach(([status]) => {
+      const col = document.getElementById('quadro-col-' + status);
+      const doStatus = tarefas.filter((t) => t.status === status);
+      document.getElementById('quadro-conta-' + status).textContent = doStatus.length;
+      col.innerHTML = doStatus.map((t) => `
+        <div class="kanban-card" style="border-left:4px solid ${col.dataset.cor};">
+          ${t.prioridade === 'alta' || t.prioridade === 'urgente' ? `<div><span class="badge badge-error">${t.prioridade}</span></div>` : ''}
+          <div>${escapeHtml(t.titulo)}</div>
+          ${t.prazo ? `<div class="t-caption text-secondary">${ic('calendar', {size:14})} ${dataBR(t.prazo)}</div>` : ''}
+        </div>`).join('') || '<div class="kanban-add">Nenhuma tarefa</div>';
+    });
+    if (window.lucide) lucide.createIcons();
+  } catch (e) {
+    const titulo = document.getElementById('quadro-titulo');
+    if (titulo) titulo.textContent = e.message;
+  }
+}
+
+function editarProjetoAtual() {
+  if (projetoAtual) abrirFormProjeto(projetoAtual);
+}
+
+function excluirProjetoAtual() {
+  if (!projetoAtual) return;
+  const p = projetoAtual;
+  openFormModal('Excluir projeto?',
+    `<p class="text-secondary">O projeto <b>${escapeHtml(p.titulo)}</b> e todas as tarefas dele serão apagados. Não dá para desfazer.</p>`,
+    'Excluir projeto', 'trash-2', '',
+    async () => {
+      await VenturiAPI.api('/projetos/' + encodeURIComponent(p.id), { metodo: 'DELETE' });
+      projetoAtual = null;
+      location.hash = '#/projetos';
+      aviso('Projeto excluído');
+    });
+}
+
 // ---------------- FAQ accordion (Landing page) ----------------
 function toggleFaq(el) {
   const ans = el.querySelector('.faq-answer');
@@ -1337,6 +1546,7 @@ function init() {
     toggleNovaPlanilhaCustom, criarPlanilhaCustom, excluirPlanilhaCustom,
     carregarConfiguracoes, salvarPerfil, trocarSenha, excluirConta,
     abrirModalPlano, fecharModalPlano, assinarPro, voltarParaFree, assinarProLanding,
+    carregarProjetos, filtrarProjetos, abrirFormProjeto, carregarQuadro, editarProjetoAtual, excluirProjetoAtual,
   };
 
   // Enter envia na Venturi IA e nas mensagens diretas
