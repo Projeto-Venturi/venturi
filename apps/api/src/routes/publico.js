@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { validaAte } from '../lib/precificacao.js';
+import { limitesDoPlano } from '../lib/planos.js';
 import { texto, falhar, comNumeros, tratarErroValidacao } from '../lib/validacao.js';
 
 // Rotas SEM login: o cliente abre o link da proposta, vê, aceita ou recusa.
@@ -40,7 +41,7 @@ export function rotasPublico({ pool, limitarTentativas = true }) {
   async function buscarPorToken(token) {
     if (!TOKEN_RE.test(token)) return null;
     const [linhas] = await pool.query(
-      `SELECT p.*, u.nome AS profissional_nome
+      `SELECT p.*, u.nome AS profissional_nome, u.plano AS profissional_plano
          FROM propostas p JOIN usuarios u ON u.id = p.usuario_id
         WHERE p.token_publico = ? AND p.status <> 'rascunho'`,
       [token],
@@ -73,6 +74,8 @@ export function rotasPublico({ pool, limitarTentativas = true }) {
       vencida: estaVencida(p, limite),
       aceita_em: p.aceita_em,
       recusada_em: p.recusada_em,
+      // Plano Free: o PDF sai com "feito com Venturi". No Pro, sem marca.
+      marca_venturi: !limitesDoPlano(p.profissional_plano).pdfSemMarca,
     };
   }
 

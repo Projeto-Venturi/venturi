@@ -7,6 +7,7 @@ import {
 import {
   texto, tem, falhar, lerDinheiro, lerNumero, intervaloDoMes, comNumeros, tratarErroValidacao,
 } from '../lib/validacao.js';
+import { verificarLimite, limitesDoPlano, ErroLimite } from '../lib/planos.js';
 
 // Rotas de Propostas e do Funil (com login).
 // As rotas SEM login (o cliente abrindo o link) ficam em publico.js.
@@ -151,7 +152,12 @@ export function rotasPropostas({ pool, jwtSecret }) {
 
   // GET /propostas/funil  (?mes= ?cliente=)  → { colunas: { rascunho: { quantidade, valor }, ... }, taxa_conversao }
   // Precisa vir ANTES de /propostas/:id, senão o Express acha que "funil" é um id.
+  // O funil (taxa de conversão e valor por coluna) é do plano Pro: no Free a API responde 403 limite_plano.
   router.get('/propostas/funil', auth, async (req, res) => {
+    const [[usuario]] = await pool.query('SELECT plano FROM usuarios WHERE id = ?', [req.usuarioId]);
+    if (!limitesDoPlano(usuario?.plano).funil) {
+      throw new ErroLimite('O funil com a taxa de conversão é do plano Pro. Assine o Pro para ver.');
+    }
     const f = filtros(req.query);
     const [linhas] = await pool.query(
       `SELECT status, COUNT(*) AS quantidade, COALESCE(SUM(valor_total), 0) AS valor
@@ -165,8 +171,10 @@ export function rotasPropostas({ pool, jwtSecret }) {
   });
 
   // POST /propostas  { cliente_nome, cliente_email?, titulo, texto_intro?, validade_dias?, itens?: [...] }  → 201 { proposta }
+  // No plano Free são 5 propostas por mês (lib/planos.js): passou disso, 403 limite_plano.
   router.post('/propostas', auth, async (req, res) => {
     const { dados, itens } = lerProposta(req.body || {}, { parcial: false });
+    await verificarLimite(pool, req.usuarioId, 'proposta');
     const id = crypto.randomUUID();
     const proposta = await emTransacao(async (conn) => {
       await conn.query('INSERT INTO propostas SET ?', [{

@@ -124,8 +124,8 @@ Valores em dinheiro vão e voltam como número (`150.5`), com no máximo 2 casas
 | Método | Rota | Corpo / filtros | Resposta |
 |---|---|---|---|
 | GET | `/propostas` | `?status= ?mes= ?cliente=` | `{ propostas }` (sem itens) |
-| GET | `/propostas/funil` | `?mes= ?cliente=` | `{ colunas: { rascunho: { quantidade, valor }, ... }, taxa_conversao }` |
-| POST | `/propostas` | `cliente_nome, cliente_email?, titulo, texto_intro?, validade_dias?, itens?: [{ descricao, quantidade?, valor_unitario }]` | `201 { proposta }` |
+| GET | `/propostas/funil` | `?mes= ?cliente=` | `{ colunas: { rascunho: { quantidade, valor }, ... }, taxa_conversao }`. Só no Pro |
+| POST | `/propostas` | `cliente_nome, cliente_email?, titulo, texto_intro?, validade_dias?, itens?: [{ descricao, quantidade?, valor_unitario }]` | `201 { proposta }`. Free: 5 por mês |
 | GET | `/propostas/:id` | | `{ proposta }` com `itens`, `valida_ate` e `proximos_status` |
 | PATCH | `/propostas/:id` | campos do POST (`itens` troca a lista toda) | `{ proposta }`. `409` se aceita/recusada |
 | PATCH | `/propostas/:id/status` | `{ status }` | `{ proposta }`. `409` se a transição não é permitida |
@@ -134,6 +134,9 @@ Valores em dinheiro vão e voltam como número (`150.5`), com no máximo 2 casas
 
 Funil: `rascunho → enviada → visualizada → aceita | recusada`. Enviada ou visualizada pode voltar para rascunho.
 "Visualizada" é marcada sozinha quando o cliente abre o link. Não dá para enviar proposta sem itens.
+
+Plano Free (ver `lib/planos.js`): a 6ª proposta do mês e o `GET /propostas/funil` respondem `403 { erro, codigo: "limite_plano" }`.
+A lista `GET /propostas` (o Kanban) funciona nos dois planos.
 
 ### Link público (sem login)
 
@@ -144,5 +147,7 @@ O link para o cliente é `<endereço do front>/#/proposta/<token_publico>`.
 | GET | `/publico/propostas/:token` | | `{ proposta }` só com o que o cliente pode ver |
 | POST | `/publico/propostas/:token/aceitar` | | `{ proposta }`. `409` se já decidida ou vencida |
 | POST | `/publico/propostas/:token/recusar` | `motivo?` | `{ proposta }` |
+
+A `proposta` pública traz `marca_venturi`: `true` quando quem enviou está no Free (o PDF sai com "feito com Venturi").
 
 Rascunho e token inválido dão `404`. Limite de 60 requisições a cada 15 min por IP.
