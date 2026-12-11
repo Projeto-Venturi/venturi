@@ -90,3 +90,68 @@ await VenturiAPI.mudarPlano('pro'); // ou 'free' (pagamento simulado)
 Uma página que precisa buscar dados ao abrir pode ter `aoAbrir: () => Venturi.minhaFuncao()` no `pages.js` (veja `/configuracoes`).
 
 Os erros viram `Error` com a mensagem da API: `catch (e) { Venturi.aviso(e.message) }`.
+
+## Precificação
+
+Precisa da migração `database/migrations/002_precificacao.sql`. Todas as rotas abaixo exigem login (Bearer), menos as de `/publico`.
+As fórmulas estão em [`src/lib/precificacao.js`](src/lib/precificacao.js) e são testadas com `npm test` (dentro de `apps/api`).
+Explicação das fórmulas, com o exemplo numérico: [`docs/precificacao-formulas.md`](docs/precificacao-formulas.md).
+Valores em dinheiro vão e voltam como número (`150.5`), com no máximo 2 casas. Datas como `AAAA-MM-DD`, meses como `AAAA-MM`.
+
+### Custos
+
+| Método | Rota | Corpo / filtros | Resposta |
+|---|---|---|---|
+| GET | `/custos-fixos` | | `{ custos, total_mensal }` (cada custo tem `valor_mensal`) |
+| POST | `/custos-fixos` | `descricao, valor, periodicidade (mensal/anual/unico), categoria?` | `201 { custo }` |
+| PATCH | `/custos-fixos/:id` | qualquer campo do POST | `{ custo }` |
+| DELETE | `/custos-fixos/:id` | | `204` (marca `ativo = 0`) |
+| GET | `/custos-variaveis` | `?projeto_id= ?mes=AAAA-MM` | `{ custos, total }` (cada custo tem `projeto_titulo`) |
+| POST | `/custos-variaveis` | `descricao, valor, data, projeto_id?` | `201 { custo }` |
+| PATCH | `/custos-variaveis/:id` | qualquer campo do POST | `{ custo }` |
+| DELETE | `/custos-variaveis/:id` | | `204` |
+
+### Calculadora
+
+| Método | Rota | Corpo | Resposta |
+|---|---|---|---|
+| GET | `/precificacao/config` | | `{ config: { pro_labore, horas_mes, imposto_pct, margem_pct } }` |
+| PUT | `/precificacao/config` | qualquer campo da config | `{ config }` |
+| GET | `/precificacao/resumo` | `?mes=AAAA-MM` (padrão: mês atual) | `{ mes, custo_fixo_mensal, custos_variaveis_mes, custo_hora, config }` |
+| POST | `/precificacao/calcular` | `{ tipo: 'hora' }` ou `{ tipo: 'servico', horas, projeto_id?, custos_extras?, prazo_dias? }` ou `{ tipo: 'produto', material?, outros?, minutos? }`; todos aceitam `margem_pct?` | `{ tipo, custo_base, faixas: { minimo, ideal, premium }, detalhes }` |
+
+### Propostas
+
+| Método | Rota | Corpo / filtros | Resposta |
+|---|---|---|---|
+| GET | `/propostas` | `?status= ?mes= ?cliente=` | `{ propostas }` (sem itens) |
+| GET | `/propostas/funil` | `?mes= ?cliente=` | `{ colunas: { rascunho: { quantidade, valor }, ... }, taxa_conversao }`. Só no Pro |
+| POST | `/propostas` | `cliente_nome, cliente_email?, titulo, texto_intro?, validade_dias?, itens?: [{ descricao, quantidade?, valor_unitario }]` | `201 { proposta }`. Free: 5 por mês |
+| GET | `/propostas/:id` | | `{ proposta }` com `itens`, `valida_ate`, `vencida` e `proximos_status` |
+| PATCH | `/propostas/:id` | campos do POST (`itens` troca a lista toda) | `{ proposta }`. `409` se aceita/recusada |
+| PATCH | `/propostas/:id/status` | `{ status }` | `{ proposta }`. `409` se a transição não é permitida |
+| POST | `/propostas/:id/novo-link` | | `{ proposta }` com outro `token_publico` |
+| DELETE | `/propostas/:id` | | `204`. Só rascunho |
+
+Funil: `rascunho → enviada → visualizada → aceita | recusada`. Enviada ou visualizada pode voltar para rascunho.
+"Visualizada" é marcada sozinha quando o cliente abre o link. Não dá para enviar proposta sem itens.
+
+Datas: todas vêm como texto no fuso do banco (`"2026-12-26 14:14:38"`, por causa do `dateStrings` no `db.js`).
+`valida_ate` (envio + validade) e `vencida` são calculadas pelo MySQL, e as datas gravadas usam `NOW()` do MySQL.
+
+Plano Free (ver `lib/planos.js`): a 6ª proposta do mês e o `GET /propostas/funil` respondem `403 { erro, codigo: "limite_plano" }`.
+A lista `GET /propostas` (o Kanban) funciona nos dois planos.
+
+### Link público (sem login)
+
+O link para o cliente é `<endereço do front>/#/proposta/<token_publico>`.
+
+| Método | Rota | Corpo | Resposta |
+|---|---|---|---|
+| GET | `/publico/propostas/:token` | | `{ proposta }` só com o que o cliente pode ver |
+| POST | `/publico/propostas/:token/aceitar` | | `{ proposta }`. `409` se já decidida ou vencida |
+| POST | `/publico/propostas/:token/recusar` | `motivo?` | `{ proposta }` |
+
+A `proposta` pública traz `marca_venturi`: `true` quando quem enviou está no Free (o PDF sai com "feito com Venturi").
+
+Rascunho e token inválido dão `404`. Limite de 60 requisições a cada 15 min por IP.

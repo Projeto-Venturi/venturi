@@ -60,7 +60,7 @@ Este projeto é o **TCC do Curso Técnico em Desenvolvimento de Sistemas — COT
 - **Calculadora de Preço** por hora, por serviço e por produto físico
 - **Cadastro de Custos** fixos (mensal/anual/único) e variáveis por projeto
 - **Resultado em 3 faixas**: preço mínimo, ideal e premium
-- **Gerador de Proposta em PDF** com template profissional via Puppeteer
+- **Gerador de Proposta em PDF** gerado pelo próprio navegador (Imprimir > Salvar como PDF), sem biblioteca externa
 - **Link Público de Proposta** — cliente visualiza e assina sem precisar de cadastro
 - **Funil de Propostas** Kanban com 5 estágios: Rascunho → Enviada → Visualizada → Aceita → Recusada
 
