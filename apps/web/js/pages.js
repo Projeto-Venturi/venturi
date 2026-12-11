@@ -484,32 +484,10 @@ const PAGES = [
 
 {
   path: '/proposta/:token', section: '2. Páginas Públicas', title: 'Proposta Pública', access: 'Pública, sem login', chrome: 'bare',
+  aoAbrir: (params) => Precificacao.abrirPublica(params.token), // busca a proposta SEM login (VenturiAPI.publico)
   render: () => `
   ${meta('/proposta/:token', 'Pública, sem login')}
-  <div class="card" style="max-width:720px;margin:0 auto;">
-    <div class="row" style="justify-content:space-between; align-items:flex-start; margin-bottom:var(--spacing-6);">
-      <div class="row" style="gap:12px;"><div class="avatar avatar-md">AN</div><div><div class="t-h4">Ana Ferreira Design</div><div class="t-caption text-secondary">CNPJ 00.000.000/0001-00</div></div></div>
-      <span class="badge" style="background:var(--color-semantic-proposta-enviada);color:#fff;">Enviada</span>
-    </div>
-    <div class="t-h3" style="margin-bottom:var(--spacing-4);">Proposta comercial: identidade visual completa</div>
-    <div class="table-wrap" style="margin-bottom:var(--spacing-4);"><table class="grid">
-      <tr><th>Item</th><th>Qtd</th><th>Valor</th></tr>
-      <tr><td>Logotipo + variações</td><td>1</td><td class="mono">R$ 1.800,00</td></tr>
-      <tr><td>Manual de marca</td><td>1</td><td class="mono">R$ 900,00</td></tr>
-      <tr><td>Templates de redes sociais</td><td>10</td><td class="mono">R$ 700,00</td></tr>
-    </table></div>
-    <div class="row" style="justify-content:space-between; margin-bottom:var(--spacing-6);">
-      <span class="text-secondary">Condições: 50% entrada, 50% na entrega · 15 dias úteis</span>
-      <span class="t-h3">R$ 3.400,00</span>
-    </div>
-    <div class="row" style="gap:var(--spacing-3); margin-bottom:var(--spacing-4);">
-      <button class="btn btn-primary" style="flex:1;" onclick="Venturi.aviso('Proposta aceita! Ana Ferreira Design foi avisada.')">Aceitar proposta</button>
-      <button class="btn btn-secondary" style="flex:1;" onclick="Venturi.aviso('Proposta recusada. Ana Ferreira Design foi avisada.')">Recusar</button>
-    </div>
-    <label class="field"><span class="field-label">Assinatura (digite seu nome completo)</span><input class="input" placeholder="Nome completo"></label>
-    <button class="btn btn-ghost btn-block" onclick="Venturi.aviso('Download do PDF iniciado')">${ic('download')} Baixar PDF</button>
-  </div>
-  <p class="t-caption text-secondary" style="text-align:center; margin-top:var(--spacing-6);">Criado com <b>Venturi</b></p>
+  <div class="card" style="max-width:760px;margin:0 auto;" id="pub-conteudo"><p class="text-secondary">Carregando a proposta...</p></div>
   `,
 },
 

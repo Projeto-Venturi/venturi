@@ -776,7 +776,77 @@ const Precificacao = (function () {
     }
   }
 
+  // ============================================================
+  // PÁGINA PÚBLICA DA PROPOSTA (/proposta/:token) — aberta pelo cliente, SEM login
+  // Tudo que vem da API passa por esc() dentro do htmlProposta.
+  // ============================================================
+  const pub = { token: null, proposta: null };
+
+  async function abrirPublica(token) {
+    pub.token = token;
+    try {
+      const r = await VenturiAPI.publico('/publico/propostas/' + encodeURIComponent(token));
+      mostrarPublica(r.proposta);
+    } catch (e) {
+      preencher('pub-conteudo', `<div class="t-h4" style="margin-bottom:8px;">Proposta não encontrada</div><p class="text-secondary">${esc(e.message)}</p>`);
+    }
+  }
+
+  function mostrarPublica(p) {
+    pub.proposta = p;
+    document.title = 'Proposta - ' + p.cliente_nome; // vira o nome sugerido do arquivo ao salvar em PDF
+    const aberta = ['enviada', 'visualizada'].includes(p.status) && !p.vencida;
+    let rodape = '';
+    if (aberta) {
+      rodape = `
+      <div class="row no-print" style="gap:var(--spacing-3); margin-top:var(--spacing-5);" id="pub-botoes">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="Precificacao.aceitarPublica()">Aceitar proposta</button>
+        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="Precificacao.mostrarRecusa()">Recusar</button>
+      </div>
+      <form class="no-print" id="pub-recusa" hidden style="margin-top:var(--spacing-4);" onsubmit="event.preventDefault(); Precificacao.recusarPublica()">
+        <label class="field"><span class="field-label">Quer contar o motivo? (opcional)</span><textarea class="input" style="width:100%;" rows="3" maxlength="500" id="pub-motivo" placeholder="Ex.: o prazo não atende"></textarea></label>
+        <button type="submit" class="btn btn-secondary btn-block">Confirmar recusa</button>
+      </form>
+      ${p.valida_ate ? `<p class="t-caption text-secondary no-print" style="margin-top:var(--spacing-3); text-align:center;">Você pode responder até ${dataBR(p.valida_ate)}.</p>` : ''}`;
+    } else if (p.vencida) {
+      rodape = `<p class="text-secondary" style="margin-top:var(--spacing-4);">Esta proposta venceu em ${dataBR(p.valida_ate)}. Peça uma proposta atualizada para ${esc(p.profissional.nome)}.</p>`;
+    }
+    preencher('pub-conteudo', htmlProposta({
+      titulo: p.titulo, cliente_nome: p.cliente_nome, profissional_nome: p.profissional.nome,
+      data: p.enviada_em || p.created_at, valida_ate: p.valida_ate, texto_intro: p.texto_intro,
+      itens: p.itens, valor_total: p.valor_total, status: p.status, aceita_em: p.aceita_em, recusada_em: p.recusada_em,
+      marca_venturi: p.marca_venturi,
+    }) + rodape);
+  }
+
+  async function decidirPublica(acao, corpo) {
+    try {
+      const r = await VenturiAPI.publico(`/publico/propostas/${encodeURIComponent(pub.token)}/${acao}`, { metodo: 'POST', corpo });
+      mostrarPublica(r.proposta);
+      aviso(acao === 'aceitar' ? `Proposta aceita! ${r.proposta.profissional.nome} vai ver no funil.` : 'Resposta enviada. Obrigado por avisar!');
+    } catch (e) {
+      avisarErro(e);
+    }
+  }
+
+  function aceitarPublica() {
+    if (!confirm(`Aceitar a proposta de ${pub.proposta.profissional.nome} no valor de ${brl(pub.proposta.valor_total)}?`)) return;
+    decidirPublica('aceitar');
+  }
+
+  function mostrarRecusa() {
+    el('pub-recusa').hidden = false;
+    el('pub-motivo').focus();
+  }
+
+  function recusarPublica() {
+    const motivo = el('pub-motivo').value.trim();
+    decidirPublica('recusar', motivo ? { motivo } : {});
+  }
+
   return {
+    // página pública
+    abrirPublica, aceitarPublica, mostrarRecusa, recusarPublica,
     // editor
     abrirEditor, atualizarPreview, editarItem, adicionarItem, removerItem, adicionarItemCalculadora,
     salvarProposta, mudarStatusEditor, copiarLink, enviarPorEmail, novoLink, excluirProposta, htmlProposta,
