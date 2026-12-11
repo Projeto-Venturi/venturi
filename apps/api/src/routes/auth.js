@@ -229,15 +229,33 @@ export function rotasAuth({ pool, jwtSecret, limitarTentativas = true }) {
     res.status(204).end();
   });
 
-  // GET /auth/me/plano  → { plano, limites, uso }   (null nos limites = ilimitado)
-  router.get('/me/plano', autenticar(jwtSecret), async (req, res) => {
-    const usuario = await buscarUsuario(req.usuarioId);
-    if (!usuario) return res.status(404).json({ erro: 'Conta não encontrada.' });
-    res.json({
+  async function resumoPlano(usuarioId) {
+    const usuario = await buscarUsuario(usuarioId);
+    if (!usuario) return null;
+    return {
       plano: usuario.plano,
       limites: limitesDoPlano(usuario.plano),
-      uso: await contarUso(pool, req.usuarioId),
-    });
+      uso: await contarUso(pool, usuarioId),
+    };
+  }
+
+  // GET /auth/me/plano  → { plano, limites, uso }   (null nos limites = ilimitado)
+  router.get('/me/plano', autenticar(jwtSecret), async (req, res) => {
+    const resumo = await resumoPlano(req.usuarioId);
+    if (!resumo) return res.status(404).json({ erro: 'Conta não encontrada.' });
+    res.json(resumo);
+  });
+
+  // PATCH /auth/me/plano  { plano: 'pro' | 'free' }  → { plano, limites, uso }
+  // PAGAMENTO SIMULADO (decidido pela equipe): "Assinar Pro" só troca o plano, sem cobrar nada.
+  // Voltar para o Free não apaga nada: o que passou do limite continua, só não dá para criar mais.
+  router.patch('/me/plano', autenticar(jwtSecret), async (req, res) => {
+    const plano = req.body?.plano;
+    if (plano !== 'pro' && plano !== 'free') return res.status(400).json({ erro: 'Plano inválido. Use: free ou pro.' });
+    await pool.query('UPDATE usuarios SET plano = ? WHERE id = ?', [plano, req.usuarioId]);
+    const resumo = await resumoPlano(req.usuarioId);
+    if (!resumo) return res.status(404).json({ erro: 'Conta não encontrada.' });
+    res.json(resumo);
   });
 
   return router;

@@ -591,19 +591,66 @@ async function carregarConfiguracoes() {
   preencher(await VenturiAPI.usuarioAtual());
 
   try {
-    const { plano, limites, uso } = await VenturiAPI.plano();
-    const titulo = document.getElementById('plano-titulo');
-    if (!titulo) return; // a pessoa já saiu da tela
-    titulo.textContent = 'Plano atual: ' + (plano === 'free' ? 'Free' : 'Pro');
-    const projetos = limites.projetosAtivos === null ? `${uso.projetosAtivos} projetos ativos`
-      : `${uso.projetosAtivos} de ${limites.projetosAtivos} projetos ativos`;
-    document.getElementById('plano-uso').textContent =
-      `${uso.iaHoje} de ${limites.iaPorDia} mensagens de IA usadas hoje · ${projetos}`;
-    document.getElementById('plano-barra').style.width = Math.min(100, Math.round(uso.iaHoje / limites.iaPorDia * 100)) + '%';
+    const resumo = await VenturiAPI.plano();
+    mostrarPlano(resumo);
+    // Veio do "Assinar Pro" da página inicial: já abre a janela de assinatura
+    if (resumo.plano === 'free' && location.hash.includes('assinar=1')) abrirModalPlano();
   } catch (e) {
     const el = document.getElementById('plano-uso');
     if (el) el.textContent = e.message;
   }
+}
+
+// Preenche o cartão "Plano e uso da IA" com { plano, limites, uso } da API
+function mostrarPlano({ plano, limites, uso }) {
+  const titulo = document.getElementById('plano-titulo');
+  if (!titulo) return; // a pessoa já saiu da tela
+  const pro = plano !== 'free';
+  titulo.textContent = 'Plano atual: ' + (pro ? 'Pro' : 'Free');
+  const projetos = limites.projetosAtivos === null ? `${uso.projetosAtivos} projetos ativos`
+    : `${uso.projetosAtivos} de ${limites.projetosAtivos} projetos ativos`;
+  document.getElementById('plano-uso').textContent =
+    `${uso.iaHoje} de ${limites.iaPorDia} mensagens de IA usadas hoje · ${projetos}`;
+  document.getElementById('plano-barra').style.width = Math.min(100, Math.round(uso.iaHoje / limites.iaPorDia * 100)) + '%';
+  const botao = document.getElementById('plano-botao');
+  botao.textContent = pro ? 'Voltar para o Free' : 'Assinar Pro';
+  botao.className = 'btn only-web ' + (pro ? 'btn-secondary' : 'btn-primary');
+  botao.dataset.plano = plano;
+  botao.hidden = false;
+}
+
+// ---------------- Plano: assinar Pro / voltar para o Free (pagamento simulado) ----------------
+function abrirModalPlano() {
+  const pro = document.getElementById('plano-botao')?.dataset.plano === 'pro';
+  const overlay = document.getElementById(pro ? 'free-modal-overlay' : 'assinar-modal-overlay');
+  if (overlay) overlay.style.display = 'flex';
+}
+function fecharModalPlano() {
+  ['assinar-modal-overlay', 'free-modal-overlay'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+  ['assinar-erro', 'free-erro'].forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = true; });
+}
+function assinarPro(ev) {
+  return enviarForm(ev, 'assinar-erro', async () => {
+    mostrarPlano(await VenturiAPI.mudarPlano('pro'));
+    fecharModalPlano();
+    aviso('Pronto! Agora você é Pro.');
+  });
+}
+function voltarParaFree(ev) {
+  return enviarForm(ev, 'free-erro', async () => {
+    mostrarPlano(await VenturiAPI.mudarPlano('free'));
+    fecharModalPlano();
+    aviso('Você voltou para o plano Free.');
+  });
+}
+// "Assinar Pro" da página inicial: com login vai direto para a assinatura; sem login, para o cadastro.
+function assinarProLanding(ev) {
+  if (!VenturiAPI.logado()) return; // segue o link normal (#/cadastro)
+  ev.preventDefault();
+  location.hash = '#/configuracoes?assinar=1';
 }
 
 function salvarPerfil(ev) {
@@ -1289,6 +1336,7 @@ function init() {
     toggleEditPlanilha, cancelarPlanilha, salvarPlanilha, recalcFluxo, recalcDre, recalcMetas, recalcMarketing,
     toggleNovaPlanilhaCustom, criarPlanilhaCustom, excluirPlanilhaCustom,
     carregarConfiguracoes, salvarPerfil, trocarSenha, excluirConta,
+    abrirModalPlano, fecharModalPlano, assinarPro, voltarParaFree, assinarProLanding,
   };
 
   // Enter envia na Venturi IA e nas mensagens diretas
