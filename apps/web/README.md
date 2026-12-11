@@ -20,6 +20,7 @@ Para usar a API rodando no seu computador, veja o comentário no topo de `js/ven
 | `index.html` | Estrutura fixa: navbar, sidebar, tab bar, gaveta da IA. Carrega os CSS e JS abaixo |
 | `css/tokens.css` | Cores, fontes e espaçamentos (design tokens) |
 | `css/base.css`, `css/layout.css`, `css/components.css` | Estilos gerais, estrutura das telas e componentes (botões, cards, campos...) |
+| `css/print.css` | Só na impressão: deixa a proposta pronta para "Salvar como PDF" (sem menus nem botões, A4) |
 | `js/vendor/lucide.js` | Ícones [Lucide](https://lucide.dev) |
 | `js/platform.js` | Descobre a plataforma (web, desktop ou app) |
 | `js/venturi-api.js` | Fala com a API: login, cadastro, tokens e renovação da sessão. `publico()` chama sem login |

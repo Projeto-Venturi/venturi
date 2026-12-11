@@ -1,0 +1,29 @@
+/* ============================================================
+   Venturi — impressão / "Salvar como PDF" da proposta (sem biblioteca)
+   Incluído no index.html com media="print": só vale na hora de imprimir.
+   ============================================================ */
+@page { size: A4; margin: 15mm; }
+
+/* Fica de fora do papel: menus, barras, botões, avisos, a etiqueta da rota do protótipo */
+.navbar, .sidebar, .sidebar-scrim, .tabbar, .ai-drawer, .ai-overlay, .proto-fab, .proto-meta,
+.modal-overlay, .aviso, .no-print, button { display: none !important; }
+
+/* Papel branco, mesmo no modo escuro */
+html, body, #app-shell, .content, .bare-content { background: #fff !important; color: #000 !important; }
+.content, .bare-content { margin: 0 !important; padding: 0 !important; min-height: 0 !important; display: block !important; }
+.bare-content .bare-inner, .card { max-width: 100% !important; }
+.card { box-shadow: none !important; border: 0 !important; padding: 0 !important; }
+
+.proposta-pdf { box-shadow: none; border: 0; max-width: 100%; }
+.proposta-pdf .table-wrap { overflow: visible !important; border: 0 !important; }
+.proposta-pdf table { page-break-inside: auto; }
+.proposta-pdf tr { page-break-inside: avoid; }
+.proposta-pdf .text-secondary, .proposta-pdf .t-caption { color: #444 !important; }
+
+/* Mantém as cores da marca (cherry) e o fundo do avatar */
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* Editor: imprime só a proposta (copiada para #area-impressao), nada mais da tela */
+body.imprimindo > *:not(#area-impressao) { display: none !important; }
+#area-impressao { display: none; }
+body.imprimindo #area-impressao { display: block; }

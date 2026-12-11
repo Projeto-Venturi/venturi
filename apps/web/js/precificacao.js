@@ -564,6 +564,7 @@ const Precificacao = (function () {
       <div><div class="t-h3"><span class="hide-app">Editor de Proposta</span><span class="only-app">Proposta</span></div>
         <div class="page-sub row" style="gap:8px;">${esc(p.cliente_nome)} ${badgeStatus(p.status)}</div></div>
       <div class="row" style="gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost hide-app" onclick="Precificacao.imprimirEditor()">${ic('download', { size: 16 })} PDF</button>
         <button type="button" class="btn btn-secondary" onclick="Precificacao.enviarPorEmail()">${ic('mail', { size: 16 })} <span class="hide-app">Enviar por e-mail</span><span class="only-app">E-mail</span></button>
         <button type="button" class="btn btn-primary" onclick="Precificacao.copiarLink()">${ic('link', { size: 16 })} <span class="hide-app">Copiar link público</span><span class="only-app">Compartilhar link</span></button>
       </div>
@@ -754,6 +755,28 @@ const Precificacao = (function () {
     location.href = `mailto:${encodeURIComponent(p.cliente_email || '')}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`;
   }
 
+  // PDF pelo navegador: copia o preview (o mesmo HTML da página pública) para uma área só de impressão
+  // e abre o "Imprimir". Não usa o link público, para não marcar a proposta como visualizada.
+  function imprimirEditor() {
+    atualizarPreview();
+    let area = el('area-impressao');
+    if (!area) {
+      area = document.createElement('div');
+      area.id = 'area-impressao';
+      document.body.appendChild(area);
+    }
+    area.innerHTML = el('ed-preview').innerHTML;
+    const tituloAntes = document.title;
+    document.title = 'Proposta - ' + el('ed-cliente').value.trim(); // nome sugerido do arquivo
+    document.body.classList.add('imprimindo');
+    window.addEventListener('afterprint', () => {
+      document.body.classList.remove('imprimindo');
+      document.title = tituloAntes;
+      area.innerHTML = '';
+    }, { once: true });
+    window.print();
+  }
+
   async function novoLink() {
     if (!confirm('Gerar outro link? O link antigo para de funcionar.')) return;
     try {
@@ -787,6 +810,8 @@ const Precificacao = (function () {
     try {
       const r = await VenturiAPI.publico('/publico/propostas/' + encodeURIComponent(token));
       mostrarPublica(r.proposta);
+      // #/proposta/<token>?imprimir=1 já abre a janela de impressão quando a proposta carrega
+      if (location.hash.includes('imprimir=1')) setTimeout(() => window.print(), 300);
     } catch (e) {
       preencher('pub-conteudo', `<div class="t-h4" style="margin-bottom:8px;">Proposta não encontrada</div><p class="text-secondary">${esc(e.message)}</p>`);
     }
@@ -811,6 +836,7 @@ const Precificacao = (function () {
     } else if (p.vencida) {
       rodape = `<p class="text-secondary" style="margin-top:var(--spacing-4);">Esta proposta venceu em ${dataBR(p.valida_ate)}. Peça uma proposta atualizada para ${esc(p.profissional.nome)}.</p>`;
     }
+    rodape += `<button type="button" class="btn btn-ghost btn-block no-print" style="margin-top:var(--spacing-3);" onclick="window.print()">${ic('download')} Baixar PDF</button>`;
     preencher('pub-conteudo', htmlProposta({
       titulo: p.titulo, cliente_nome: p.cliente_nome, profissional_nome: p.profissional.nome,
       data: p.enviada_em || p.created_at, valida_ate: p.valida_ate, texto_intro: p.texto_intro,
@@ -849,7 +875,7 @@ const Precificacao = (function () {
     abrirPublica, aceitarPublica, mostrarRecusa, recusarPublica,
     // editor
     abrirEditor, atualizarPreview, editarItem, adicionarItem, removerItem, adicionarItemCalculadora,
-    salvarProposta, mudarStatusEditor, copiarLink, enviarPorEmail, novoLink, excluirProposta, htmlProposta,
+    salvarProposta, mudarStatusEditor, copiarLink, enviarPorEmail, imprimirEditor, novoLink, excluirProposta, htmlProposta,
     // funil
     abrirFunil, carregarFunil, todosOsMeses, filtrarCliente, mudarStatus, novaProposta,
     // calculadora
