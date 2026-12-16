@@ -698,127 +698,22 @@ function openFormModal(title, bodyHtml, submitLabel, iconName, subtitle, onSubmi
   formModalOnSubmit = typeof onSubmit === 'function' ? onSubmit : null;
   if (window.lucide) lucide.createIcons();
 }
-function submitFormModal() {
-  if (typeof formModalOnSubmit === 'function') formModalOnSubmit();
+// Se o onSubmit for async e devolver false (ex.: a API recusou), o pop-up continua aberto para corrigir.
+async function submitFormModal() {
+  if (typeof formModalOnSubmit === 'function') {
+    const btn = document.getElementById('form-modal-submit');
+    btn.disabled = true;
+    try {
+      if (await formModalOnSubmit() === false) return;
+    } finally {
+      btn.disabled = false;
+    }
+  }
   closeFormModal();
 }
 function closeFormModal() {
   document.getElementById('form-modal-overlay').style.display = 'none';
   formModalOnSubmit = null;
-}
-
-// ---------------- Custos: adicionar / editar / excluir (fixos e variáveis) ----------------
-function addCustoFixo() {
-  const desc = document.getElementById('custo-fixo-desc').value.trim();
-  if (!desc) return;
-  CUSTOS_FIXOS.push({
-    id: 'f' + Date.now(),
-    desc,
-    categoria: document.getElementById('custo-fixo-categoria').value,
-    recorrencia: document.getElementById('custo-fixo-recorrencia').value,
-    valor: Number(document.getElementById('custo-fixo-valor').value) || 0,
-  });
-  render();
-}
-function addCustoVariavel() {
-  const desc = document.getElementById('custo-var-desc').value.trim();
-  if (!desc) return;
-  CUSTOS_VARIAVEIS.push({
-    id: 'v' + Date.now(),
-    desc,
-    projeto: document.getElementById('custo-var-projeto').value,
-    valor: Number(document.getElementById('custo-var-valor').value) || 0,
-  });
-  render();
-}
-function editCustoFixo(id) {
-  const c = CUSTOS_FIXOS.find(x => x.id === id);
-  if (!c) return;
-  openFormModal('Editar custo fixo', custoFixoModalBody(c), 'Salvar alterações', 'pencil',
-    'Atualize os dados desse custo fixo.', () => saveCustoFixoEdit(id));
-}
-function saveCustoFixoEdit(id) {
-  const c = CUSTOS_FIXOS.find(x => x.id === id);
-  if (!c) return;
-  c.desc = document.getElementById('custo-fixo-desc').value.trim() || c.desc;
-  c.categoria = document.getElementById('custo-fixo-categoria').value;
-  c.recorrencia = document.getElementById('custo-fixo-recorrencia').value;
-  c.valor = Number(document.getElementById('custo-fixo-valor').value) || 0;
-  render();
-}
-function deleteCustoFixo(id) {
-  const idx = CUSTOS_FIXOS.findIndex(x => x.id === id);
-  if (idx > -1) CUSTOS_FIXOS.splice(idx, 1);
-  render();
-}
-function editCustoVariavel(id) {
-  const c = CUSTOS_VARIAVEIS.find(x => x.id === id);
-  if (!c) return;
-  openFormModal('Editar custo variável', custoVariavelModalBody(c), 'Salvar alterações', 'pencil',
-    'Atualize os dados desse custo variável.', () => saveCustoVariavelEdit(id));
-}
-function saveCustoVariavelEdit(id) {
-  const c = CUSTOS_VARIAVEIS.find(x => x.id === id);
-  if (!c) return;
-  c.desc = document.getElementById('custo-var-desc').value.trim() || c.desc;
-  c.projeto = document.getElementById('custo-var-projeto').value;
-  c.valor = Number(document.getElementById('custo-var-valor').value) || 0;
-  render();
-}
-function deleteCustoVariavel(id) {
-  const idx = CUSTOS_VARIAVEIS.findIndex(x => x.id === id);
-  if (idx > -1) CUSTOS_VARIAVEIS.splice(idx, 1);
-  render();
-}
-
-// ---------------- Calculadora: recalcular as 3 faixas de preço ----------------
-// Os campos "(auto)" continuam vindo de Custos; os demais o usuário pode ajustar
-// na hora e clicar em Calcular pra ver o Mínimo/Ideal/Premium refletir a mudança.
-function parseBRL(str) {
-  if (!str) return 0;
-  const digits = String(str).replace(/[^\d,]/g, '');
-  return parseFloat(digits.replace(',', '.')) || 0;
-}
-
-function calcularHora() {
-  const custosFixos = parseBRL(document.querySelector('#calc-hora input[readonly]').value);
-  const horas = Number(document.getElementById('calc-hora-horas').value) || 1;
-  const margem = parseFloat(document.getElementById('calc-hora-margem').value) || 0;
-  // Custos fixos ÷ horas por si só rende poucos reais/hora (é só a fatia de
-  // ferramentas do preço) — soma-se um valor-base de trabalho pra chegar a uma
-  // hora que também remunere o tempo do solo founder, não só as ferramentas.
-  const valorBaseTrabalho = 55;
-  const custoBase = valorBaseTrabalho + (custosFixos / horas);
-  const minimo = custoBase * 1.05;
-  const ideal = custoBase * (1 + margem / 100);
-  const premium = ideal * 1.3;
-  document.getElementById('calc-hora-tier-min').textContent = formatBRL(Math.round(minimo)) + '/h';
-  document.getElementById('calc-hora-tier-ideal').textContent = formatBRL(Math.round(ideal)) + '/h';
-  document.getElementById('calc-hora-tier-premium').textContent = formatBRL(Math.round(premium)) + '/h';
-}
-
-function calcularServico() {
-  const custoServico = parseBRL(document.querySelector('#calc-servico input[readonly]').value);
-  const margem = parseFloat(document.getElementById('calc-servico-margem').value) || 0;
-  const minimo = custoServico * 1.15;
-  const ideal = custoServico * (1 + margem / 100);
-  const premium = ideal * 1.3;
-  document.getElementById('calc-servico-tier-min').textContent = formatBRL(Math.round(minimo));
-  document.getElementById('calc-servico-tier-ideal').textContent = formatBRL(Math.round(ideal));
-  document.getElementById('calc-servico-tier-premium').textContent = formatBRL(Math.round(premium));
-}
-
-function calcularProduto() {
-  const material = Number(document.getElementById('calc-produto-material').value) || 0;
-  const producao = Number(document.getElementById('calc-produto-producao').value) || 0;
-  const margem = parseFloat(document.getElementById('calc-produto-margem').value) || 0;
-  const custoTotal = material + producao;
-  const minimo = custoTotal * 1.15;
-  const ideal = custoTotal * (1 + margem / 100);
-  const premium = ideal * 1.3;
-  document.getElementById('calc-produto-tier-min').textContent = formatBRL(Math.round(minimo));
-  document.getElementById('calc-produto-tier-ideal').textContent = formatBRL(Math.round(ideal));
-  document.getElementById('calc-produto-tier-premium').textContent = formatBRL(Math.round(premium));
 }
 
 // ---------------- Tópico individual: comentários (responder / curtir / editar / excluir) ----------------
@@ -1329,8 +1224,7 @@ function init() {
     openAI, closeAI, toggleDark, showTab, toggleFaq, setProjView, selectChip, filterFeed,
     openConversation, confirmDeleteAccount, closeDeleteModal, openFormModal, closeFormModal, submitFormModal,
     toggleAttachMenu, openPollModal, respondPoll, openFileAttach, handleFileAttach, openShareContactModal,
-    addCustoFixo, editCustoFixo, deleteCustoFixo, addCustoVariavel, editCustoVariavel, deleteCustoVariavel,
-    calcularHora, calcularServico, calcularProduto, enviarResposta,
+    enviarResposta,
     toggleReplyBox, enviarRespostaComentario, toggleLikeComment, editComment, deleteComment,
     scrollToConfigSection, aviso, perguntarIA, enviarMensagem, entrar, criarConta, sair, gerarTextoProposta,
     toggleEditPlanilha, cancelarPlanilha, salvarPlanilha, recalcFluxo, recalcDre, recalcMetas, recalcMarketing,

@@ -36,27 +36,6 @@ const PROPOSTA_COLORS = {
   recusada: 'var(--color-semantic-proposta-recusada)',
 };
 
-// Cada card do funil aponta pro cliente certo aqui, em vez de todos caírem no mesmo editor.
-const PROPOSTAS_DETALHE = {
-  '1': { cliente: 'Loja Nova Era', email: 'contato@lojanovaera.com' },
-  '2': { cliente: 'Ana Ferreira Design', email: 'ana@email.com' },
-  '3': { cliente: 'Studio Verde', email: 'contato@studioverde.com' },
-  '4': { cliente: 'Café Aroma', email: 'contato@cafearoma.com' },
-  '5': { cliente: 'Studio Verde', email: 'contato@studioverde.com' },
-  '6': { cliente: 'Loja Boa Vista', email: 'contato@lojaboavista.com' },
-};
-
-// Custos — compartilhado entre a página de Custos (onde são editados) e a
-// Calculadora, que soma esses valores nos campos "(auto)".
-const CUSTOS_FIXOS = [
-  { id: 'f1', desc: 'Assinatura de software', categoria: 'Ferramentas', recorrencia: 'Mensal', valor: 180 },
-  { id: 'f2', desc: 'Internet e telefone', categoria: 'Infra', recorrencia: 'Mensal', valor: 220 },
-  { id: 'f3', desc: 'Contador', categoria: 'Serviços', recorrencia: 'Mensal', valor: 250 },
-];
-const CUSTOS_VARIAVEIS = [
-  { id: 'v1', desc: 'Banco de imagens', projeto: 'Identidade Visual · Ana Ferreira', valor: 90 },
-];
-
 function formatBRL(n) {
   return 'R$ ' + Number(n || 0).toLocaleString('pt-BR');
 }
@@ -198,14 +177,6 @@ Custos fixos, 1800, 1800, 1900"></textarea></label>
   `;
 }
 
-function novaPropostaModalBody() {
-  return `
-    <label class="field"><span class="field-label">Cliente</span><input class="input" placeholder="Nome do cliente ou empresa"></label>
-    <label class="field"><span class="field-label">Valor estimado</span><input class="input" placeholder="R$ 0,00"></label>
-    <label class="field"><span class="field-label">Data prevista</span><input class="input" type="date"></label>
-  `;
-}
-
 function novaPublicacaoModalBody() {
   return `
     <label class="field"><span class="field-label">Tipo</span><select class="input"><option>Post</option><option>Dúvida</option><option>Parceria</option><option>Oportunidade</option></select></label>
@@ -219,29 +190,6 @@ function enqueteModalBody() {
     <label class="field"><span class="field-label">Função</span><select class="input" id="enquete-funcao">${Object.entries(FUNCOES).map(([k, h]) => `<option value="${k}">${h.label}</option>`).join('')}</select></label>
     <label class="field"><span class="field-label">Prazo estimado</span><input class="input" type="date" id="enquete-prazo"></label>
     <label class="field"><span class="field-label">Descrição (opcional)</span><textarea class="input" rows="3" id="enquete-desc" placeholder="Detalhes da proposta..."></textarea></label>
-  `;
-}
-
-function custoFixoModalBody(c) {
-  c = c || {};
-  const categorias = ['Ferramentas', 'Infra', 'Serviços', 'Outro'];
-  const recorrencias = ['Mensal', 'Anual', 'Único'];
-  return `
-    <label class="field"><span class="field-label">Descrição</span><input class="input" id="custo-fixo-desc" value="${c.desc || ''}" placeholder="Ex: Assinatura de software"></label>
-    <div class="row" style="gap:var(--spacing-3);">
-      <label class="field" style="flex:1;"><span class="field-label">Categoria</span><select class="input" id="custo-fixo-categoria">${categorias.map(cat => `<option ${cat === c.categoria ? 'selected' : ''}>${cat}</option>`).join('')}</select></label>
-      <label class="field" style="flex:1;"><span class="field-label">Recorrência</span><select class="input" id="custo-fixo-recorrencia">${recorrencias.map(r => `<option ${r === c.recorrencia ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-    </div>
-    <label class="field"><span class="field-label">Valor mensal (R$)</span><input class="input" type="number" min="0" step="1" id="custo-fixo-valor" value="${c.valor != null ? c.valor : ''}" placeholder="0"></label>
-  `;
-}
-
-function custoVariavelModalBody(c) {
-  c = c || {};
-  return `
-    <label class="field"><span class="field-label">Descrição</span><input class="input" id="custo-var-desc" value="${c.desc || ''}" placeholder="Ex: Banco de imagens"></label>
-    <label class="field"><span class="field-label">Projeto vinculado</span><select class="input" id="custo-var-projeto">${PROJETOS.map(p => `<option ${p.name === c.projeto ? 'selected' : ''}>${p.name}</option>`).join('')}</select></label>
-    <label class="field"><span class="field-label">Valor (R$)</span><input class="input" type="number" min="0" step="1" id="custo-var-valor" value="${c.valor != null ? c.valor : ''}" placeholder="0"></label>
   `;
 }
 
@@ -536,32 +484,10 @@ const PAGES = [
 
 {
   path: '/proposta/:token', section: '2. Páginas Públicas', title: 'Proposta Pública', access: 'Pública, sem login', chrome: 'bare',
+  aoAbrir: (params) => Precificacao.abrirPublica(params.token), // busca a proposta SEM login (VenturiAPI.publico)
   render: () => `
   ${meta('/proposta/:token', 'Pública, sem login')}
-  <div class="card" style="max-width:720px;margin:0 auto;">
-    <div class="row" style="justify-content:space-between; align-items:flex-start; margin-bottom:var(--spacing-6);">
-      <div class="row" style="gap:12px;"><div class="avatar avatar-md">AN</div><div><div class="t-h4">Ana Ferreira Design</div><div class="t-caption text-secondary">CNPJ 00.000.000/0001-00</div></div></div>
-      <span class="badge" style="background:var(--color-semantic-proposta-enviada);color:#fff;">Enviada</span>
-    </div>
-    <div class="t-h3" style="margin-bottom:var(--spacing-4);">Proposta comercial: identidade visual completa</div>
-    <div class="table-wrap" style="margin-bottom:var(--spacing-4);"><table class="grid">
-      <tr><th>Item</th><th>Qtd</th><th>Valor</th></tr>
-      <tr><td>Logotipo + variações</td><td>1</td><td class="mono">R$ 1.800,00</td></tr>
-      <tr><td>Manual de marca</td><td>1</td><td class="mono">R$ 900,00</td></tr>
-      <tr><td>Templates de redes sociais</td><td>10</td><td class="mono">R$ 700,00</td></tr>
-    </table></div>
-    <div class="row" style="justify-content:space-between; margin-bottom:var(--spacing-6);">
-      <span class="text-secondary">Condições: 50% entrada, 50% na entrega · 15 dias úteis</span>
-      <span class="t-h3">R$ 3.400,00</span>
-    </div>
-    <div class="row" style="gap:var(--spacing-3); margin-bottom:var(--spacing-4);">
-      <button class="btn btn-primary" style="flex:1;" onclick="Venturi.aviso('Proposta aceita! Ana Ferreira Design foi avisada.')">Aceitar proposta</button>
-      <button class="btn btn-secondary" style="flex:1;" onclick="Venturi.aviso('Proposta recusada. Ana Ferreira Design foi avisada.')">Recusar</button>
-    </div>
-    <label class="field"><span class="field-label">Assinatura (digite seu nome completo)</span><input class="input" placeholder="Nome completo"></label>
-    <button class="btn btn-ghost btn-block" onclick="Venturi.aviso('Download do PDF iniciado')">${ic('download')} Baixar PDF</button>
-  </div>
-  <p class="t-caption text-secondary" style="text-align:center; margin-top:var(--spacing-6);">Criado com <b>Venturi</b></p>
+  <div class="card" style="max-width:760px;margin:0 auto;" id="pub-conteudo"><p class="text-secondary">Carregando a proposta...</p></div>
   `,
 },
 
@@ -865,21 +791,39 @@ const PAGES = [
 // ===================== 5. MÓDULO PRECIFICAÇÃO =====================
 {
   path: '/precificacao/calculadora', section: '5. Precificação', title: 'Calculadora', access: 'Funcionalidade completa', chrome: 'app', module: 'precificacao',
+  aoAbrir: () => Precificacao.abrirCalculadora(), // resumo dos custos e configuração vêm da API
   render: () => {
-    const tiers = (min, ideal, premium, idPrefix) => `
+    // As 3 faixas de preço. O cálculo é feito na API (POST /precificacao/calcular).
+    const tiers = (tipo) => `
       <div class="stack" style="flex:1; min-width:280px; gap:var(--spacing-3);">
-        <div class="card" style="border-left:3px solid var(--color-text-secondary-auto);"><div class="t-label text-secondary">MÍNIMO</div><div class="t-h2"${idPrefix ? ` id="${idPrefix}-min"` : ''}>${min}</div></div>
-        <div class="card" style="border-left:3px solid var(--color-accent-auto); box-shadow:var(--shadow-brand);"><div class="t-label" style="color:var(--color-accent-auto);">IDEAL</div><div class="t-h2"${idPrefix ? ` id="${idPrefix}-ideal"` : ''}>${ideal}</div></div>
-        <div class="card" style="border-left:3px solid var(--color-brand-matcha);"><div class="t-label text-secondary">PREMIUM</div><div class="t-h2"${idPrefix ? ` id="${idPrefix}-premium"` : ''}>${premium}</div></div>
+        <div class="card" style="border-left:3px solid var(--color-text-secondary-auto);"><div class="t-label text-secondary">MÍNIMO</div><div class="t-h2" id="calc-${tipo}-tier-min">—</div><div class="t-caption text-secondary">Paga os custos e o imposto, sem lucro</div></div>
+        <div class="card" style="border-left:3px solid var(--color-accent-auto); box-shadow:var(--shadow-brand);"><div class="t-label" style="color:var(--color-accent-auto);">IDEAL</div><div class="t-h2" id="calc-${tipo}-tier-ideal">—</div><div class="t-caption text-secondary">Com a sua margem de lucro</div></div>
+        <div class="card" style="border-left:3px solid var(--color-brand-matcha);"><div class="t-label text-secondary">PREMIUM</div><div class="t-h2" id="calc-${tipo}-tier-premium">—</div><div class="t-caption text-secondary">Ideal + 30%</div></div>
+        <div class="t-caption text-secondary" id="calc-${tipo}-info" aria-live="polite"></div>
+        <button type="button" class="btn btn-secondary" id="calc-${tipo}-usar" hidden onclick="Precificacao.usarNaProposta('${tipo}')">${ic('file-plus', {size:16})} Usar na proposta</button>
       </div>`;
-    const totalFixo = CUSTOS_FIXOS.reduce((s, c) => s + Number(c.valor || 0), 0);
-    const semCustos = CUSTOS_FIXOS.length === 0 && CUSTOS_VARIAVEIS.length === 0;
+    const margem = (tipo) => `<label class="field"><span class="field-label">Margem de lucro (%)</span><input class="input calc-margem" inputmode="decimal" id="calc-${tipo}-margem" placeholder="Ex.: 30"></label>`;
+    const auto = (rotulo, id) => `<label class="field"><span class="field-label">${rotulo} (auto)</span><input class="input" id="${id}" value="..." readonly></label>`;
+    const calcular = (tipo) => `<button type="button" class="btn btn-primary btn-block" onclick="Precificacao.calcular('${tipo}')">${ic('calculator', {size:16})} Calcular</button>`;
     return `
     ${meta('/app/precificacao/calculadora', 'Funcionalidade completa')}
     <div class="page-header"><div><div class="t-h3"><span class="hide-app">Calculadora de Precificação</span><span class="only-app">Calculadora rápida</span></div><div class="page-sub">Baseada nos custos que você já cadastrou</div></div></div>
     <div class="card" style="background:var(--color-info-bg-auto); border-color:transparent; margin-bottom:var(--spacing-5);">
-      <div class="row" style="gap:8px;">${ic('info', {size:16})}<span class="t-caption">${semCustos ? 'Ainda não cadastrou nenhum custo?' : 'Precisa editar seus custos?'} <a href="#/precificacao/custos">Clique aqui</a></span></div>
+      <div class="row" style="gap:8px;">${ic('info', {size:16})}<span class="t-caption">Precisa editar seus custos? <a href="#/precificacao/custos">Clique aqui</a></span></div>
     </div>
+
+    <div class="card hide-app" style="margin-bottom:var(--spacing-5);">
+      <div class="card-title">Sua configuração</div>
+      <p class="t-caption text-secondary" style="margin-bottom:var(--spacing-3);">Usada em todos os cálculos. O custo da hora = (custos fixos do mês + pró-labore) ÷ horas produtivas.</p>
+      <form class="row" style="gap:var(--spacing-3); flex-wrap:wrap; align-items:flex-end;" onsubmit="event.preventDefault(); Precificacao.salvarConfig()">
+        <label class="field" style="flex:1; min-width:150px;"><span class="field-label">Pró-labore (R$/mês)</span><input class="input" inputmode="decimal" id="config-pro-labore" placeholder="Ex.: 3.000,00"></label>
+        <label class="field" style="flex:1; min-width:150px;"><span class="field-label">Horas produtivas no mês</span><input class="input" inputmode="numeric" id="config-horas" placeholder="Ex.: 120"></label>
+        <label class="field" style="flex:1; min-width:150px;"><span class="field-label">Imposto (%)</span><input class="input" inputmode="decimal" id="config-imposto" placeholder="Ex.: 6"></label>
+        <label class="field" style="flex:1; min-width:150px;"><span class="field-label">Margem padrão (%)</span><input class="input" inputmode="decimal" id="config-margem" placeholder="Ex.: 30"></label>
+        <button type="submit" class="btn btn-secondary" style="margin-bottom:var(--spacing-4);">Salvar</button>
+      </form>
+    </div>
+
     <div class="tabs hide-app" role="tablist" aria-label="Tipo de cobrança">
       <button type="button" class="tab active" role="tab" aria-selected="true" aria-controls="calc-hora" onclick="Venturi.showTab(this,'calc-hora')">Por hora</button>
       <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="calc-servico" onclick="Venturi.showTab(this,'calc-servico')">Por serviço completo</button>
@@ -889,46 +833,50 @@ const PAGES = [
     <div data-tab-panel="calc-hora" id="calc-hora" role="tabpanel">
       <div class="row" style="gap:var(--spacing-6); flex-wrap:wrap; align-items:flex-start;">
         <div class="card" style="flex:1; min-width:280px;">
-          <label class="field"><span class="field-label">Custos fixos mensais (auto)</span><input class="input" value="${formatBRL(totalFixo)}" readonly></label>
-          <label class="field"><span class="field-label">Horas disponíveis no mês</span><input class="input" id="calc-hora-horas" value="120"></label>
-          <label class="field"><span class="field-label">Margem de lucro</span><input class="input" id="calc-hora-margem" value="30%"></label>
-          <button type="button" class="btn btn-primary btn-block" onclick="Venturi.calcularHora()">${ic('calculator', {size:16})} Calcular</button>
+          ${auto('Custos fixos mensais', 'calc-auto-cfm')}
+          ${auto('Custo da sua hora', 'calc-auto-ch')}
+          ${margem('hora')}
+          ${calcular('hora')}
           <div class="card" style="background:var(--color-info-bg-auto); border-color:transparent; margin-top:var(--spacing-3);">
             <div class="row" style="gap:8px;">${ic('sparkles', {size:16})}<span class="t-caption">Sugestão da IA: no seu nicho (design), margens de 35 a 45% são comuns.</span></div>
           </div>
         </div>
-        ${tiers('R$ 65/h', 'R$ 85/h', 'R$ 110/h', 'calc-hora-tier')}
+        ${tiers('hora')}
       </div>
     </div>
 
     <div data-tab-panel="calc-servico" id="calc-servico" role="tabpanel" style="display:none;">
       <div class="row" style="gap:var(--spacing-6); flex-wrap:wrap; align-items:flex-start;">
         <div class="card" style="flex:1; min-width:280px;">
-          <label class="field"><span class="field-label">Custo estimado do serviço (auto)</span><input class="input" value="R$ 900,00" readonly></label>
-          <label class="field"><span class="field-label">Prazo de entrega (dias)</span><input class="input" id="calc-servico-prazo" value="15"></label>
-          <label class="field"><span class="field-label">Margem de lucro</span><input class="input" id="calc-servico-margem" value="35%"></label>
-          <button type="button" class="btn btn-primary btn-block" onclick="Venturi.calcularServico()">${ic('calculator', {size:16})} Calcular</button>
+          ${auto('Custo da sua hora', 'calc-auto-ch-servico')}
+          <label class="field"><span class="field-label">Horas estimadas de trabalho</span><input class="input" inputmode="decimal" id="calc-servico-horas" placeholder="Ex.: 20"></label>
+          <label class="field"><span class="field-label">Projeto (soma os custos variáveis dele)</span><select class="input" id="calc-servico-projeto"><option value="">Nenhum</option></select></label>
+          <label class="field"><span class="field-label">Outros custos do serviço (R$)</span><input class="input" inputmode="decimal" id="calc-servico-extras" placeholder="0,00"></label>
+          <label class="field"><span class="field-label">Prazo de entrega (dias)</span><input class="input" inputmode="numeric" id="calc-servico-prazo" placeholder="Ex.: 15"></label>
+          ${margem('servico')}
+          ${calcular('servico')}
           <div class="card" style="background:var(--color-info-bg-auto); border-color:transparent; margin-top:var(--spacing-3);">
-            <div class="row" style="gap:8px;">${ic('sparkles', {size:16})}<span class="t-caption">Sugestão da IA: prazos curtos (menos de 7 dias) suportam até 15% a mais de margem.</span></div>
+            <div class="row" style="gap:8px;">${ic('sparkles', {size:16})}<span class="t-caption">Prazo com menos de 7 dias soma 15% no ideal e no premium (taxa de urgência).</span></div>
           </div>
         </div>
-        ${tiers('R$ 1.200', 'R$ 1.850', 'R$ 2.400', 'calc-servico-tier')}
+        ${tiers('servico')}
       </div>
     </div>
 
     <div data-tab-panel="calc-produto" id="calc-produto" role="tabpanel" style="display:none;">
       <div class="row" style="gap:var(--spacing-6); flex-wrap:wrap; align-items:flex-start;">
         <div class="card" style="flex:1; min-width:280px;">
-          <p class="text-secondary t-caption" style="margin-bottom:var(--spacing-3);">Esses custos variam de produto pra produto — ajuste aqui na hora, sem precisar editar em Custos.</p>
-          <label class="field"><span class="field-label">Custo de material</span><input class="input" type="number" min="0" step="0.01" id="calc-produto-material" value="40"></label>
-          <label class="field"><span class="field-label">Custo de produção</span><input class="input" type="number" min="0" step="0.01" id="calc-produto-producao" value="25"></label>
-          <label class="field"><span class="field-label">Margem de lucro</span><input class="input" id="calc-produto-margem" value="40%"></label>
-          <button type="button" class="btn btn-primary btn-block" onclick="Venturi.calcularProduto()">${ic('calculator', {size:16})} Calcular</button>
+          <p class="text-secondary t-caption" style="margin-bottom:var(--spacing-3);">Custos de uma unidade. Esses valores variam de produto para produto: ajuste aqui na hora, sem precisar editar em Custos.</p>
+          <label class="field"><span class="field-label">Custo de material (R$)</span><input class="input" inputmode="decimal" id="calc-produto-material" placeholder="0,00"></label>
+          <label class="field"><span class="field-label">Outros custos diretos (embalagem, frete...) (R$)</span><input class="input" inputmode="decimal" id="calc-produto-outros" placeholder="0,00"></label>
+          <label class="field"><span class="field-label">Tempo de produção (minutos)</span><input class="input" inputmode="decimal" id="calc-produto-minutos" placeholder="Ex.: 30"></label>
+          ${margem('produto')}
+          ${calcular('produto')}
           <div class="card" style="background:var(--color-info-bg-auto); border-color:transparent; margin-top:var(--spacing-3);">
             <div class="row" style="gap:8px;">${ic('sparkles', {size:16})}<span class="t-caption">Sugestão da IA: produtos físicos no seu nicho vendem bem com margem de 40 a 60%.</span></div>
           </div>
         </div>
-        ${tiers('R$ 91', 'R$ 130', 'R$ 175', 'calc-produto-tier')}
+        ${tiers('produto')}
       </div>
     </div>
     `;
@@ -937,144 +885,63 @@ const PAGES = [
 
 {
   path: '/precificacao/custos', section: '5. Precificação', title: 'Custos do Negócio', access: 'Funcionalidade completa', chrome: 'app', module: 'precificacao',
-  render: () => {
-    const totalFixo = CUSTOS_FIXOS.reduce((s, c) => s + Number(c.valor || 0), 0);
-    const totalVariavel = CUSTOS_VARIAVEIS.reduce((s, c) => s + Number(c.valor || 0), 0);
-    const rowActions = (kind, c) => `
-      <td class="text-secondary hide-app">
-        <button type="button" class="table-icon-btn" onclick="Venturi.editCusto${kind}('${c.id}')" aria-label="Editar ${escapeHtml(c.desc)}">${ic('pencil', {size:14})}</button>
-        <button type="button" class="table-icon-btn" onclick="Venturi.deleteCusto${kind}('${c.id}')" aria-label="Excluir ${escapeHtml(c.desc)}">${ic('trash-2', {size:14})}</button>
-      </td>`;
-    return `
+  aoAbrir: () => Precificacao.abrirCustos(), // busca os custos na API
+  render: () => `
   ${meta('/app/precificacao/custos', 'Funcionalidade completa')}
-  <div class="page-header"><div><div class="t-h3">Custos do Negócio</div><div class="page-sub">Alimenta a calculadora e o contexto da IA</div></div><button type="button" class="btn btn-primary only-app" onclick="Venturi.openFormModal('Lançar gasto', custoVariavelModalBody(), 'Lançar gasto', 'wallet', 'Registre um gasto agora, direto do celular.', Venturi.addCustoVariavel)">+ Lançar gasto</button></div>
+  <div class="page-header"><div><div class="t-h3">Custos do Negócio</div><div class="page-sub">Alimenta a calculadora e o contexto da IA</div></div><button type="button" class="btn btn-primary only-app" onclick="Precificacao.novoCusto('variavel')">+ Lançar gasto</button></div>
   <div class="row" style="gap:var(--spacing-4); flex-wrap:wrap; margin-bottom:var(--spacing-5);">
-    ${kpi('Total mensal (fixos)', formatBRL(totalFixo), '', '')}
-    ${kpi('Custos variáveis (mês)', formatBRL(totalVariavel), 'vinculados a projetos', '')}
+    ${kpi('Total mensal (fixos)', '<span id="custos-total-fixo">...</span>', 'anual e único divididos por 12', '')}
+    ${kpi('Custos variáveis (mês)', '<span id="custos-total-variavel">...</span>', 'do mês escolhido abaixo', '')}
   </div>
   <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:8px;">
     <div class="t-label text-secondary">CUSTOS FIXOS</div>
-    <button type="button" class="btn btn-primary btn-sm hide-app" onclick="Venturi.openFormModal('Novo custo fixo', custoFixoModalBody(), 'Adicionar custo', 'wallet', 'Um gasto que se repete todo mês, como ferramentas ou contador.', Venturi.addCustoFixo)">+ Adicionar</button>
+    <button type="button" class="btn btn-primary btn-sm hide-app" onclick="Precificacao.novoCusto('fixo')">+ Adicionar</button>
   </div>
   <div class="table-wrap" style="margin-bottom:var(--spacing-6);">
     <table class="grid">
-      <tr><th>Descrição</th><th>Categoria</th><th>Recorrência</th><th>Valor</th><th class="hide-app"></th></tr>
-      ${CUSTOS_FIXOS.length ? CUSTOS_FIXOS.map(c => `
-      <tr><td>${escapeHtml(c.desc)}</td><td><span class="chip">${escapeHtml(c.categoria)}</span></td><td>${escapeHtml(c.recorrencia)}</td><td class="mono">${formatBRL(c.valor)}</td>${rowActions('Fixo', c)}</tr>
-      `).join('') : `<tr><td colspan="5" class="text-secondary">Nenhum custo fixo cadastrado ainda.</td></tr>`}
+      <thead><tr><th>Descrição</th><th>Categoria</th><th>Recorrência</th><th>Valor</th><th>Por mês</th><th class="hide-app"></th></tr></thead>
+      <tbody id="custos-fixos-lista"><tr><td colspan="6" class="text-secondary">Carregando...</td></tr></tbody>
     </table>
   </div>
-  <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:8px;">
+  <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:8px; gap:var(--spacing-3); flex-wrap:wrap;">
     <div class="t-label text-secondary">CUSTOS VARIÁVEIS (por projeto)</div>
-    <button type="button" class="btn btn-primary btn-sm hide-app" onclick="Venturi.openFormModal('Novo custo variável', custoVariavelModalBody(), 'Adicionar custo', 'wallet', 'Um gasto que muda de projeto pra projeto, como material ou banco de imagens.', Venturi.addCustoVariavel)">+ Adicionar</button>
+    <div class="row" style="gap:var(--spacing-3);">
+      <input class="input" type="month" id="custos-var-mes" style="width:220px;" aria-label="Mês dos custos variáveis" onchange="Precificacao.carregarVariaveis()">
+      <button type="button" class="btn btn-primary btn-sm hide-app" onclick="Precificacao.novoCusto('variavel')">+ Adicionar</button>
+    </div>
   </div>
   <div class="table-wrap">
     <table class="grid">
-      <tr><th>Descrição</th><th>Projeto vinculado</th><th>Valor</th><th class="hide-app"></th></tr>
-      ${CUSTOS_VARIAVEIS.length ? CUSTOS_VARIAVEIS.map(c => `
-      <tr><td>${escapeHtml(c.desc)}</td><td>${escapeHtml(c.projeto)}</td><td class="mono">${formatBRL(c.valor)}</td>${rowActions('Variavel', c)}</tr>
-      `).join('') : `<tr><td colspan="4" class="text-secondary">Nenhum custo variável cadastrado ainda.</td></tr>`}
+      <thead><tr><th>Descrição</th><th>Projeto vinculado</th><th>Data</th><th>Valor</th><th class="hide-app"></th></tr></thead>
+      <tbody id="custos-var-lista"><tr><td colspan="5" class="text-secondary">Carregando...</td></tr></tbody>
     </table>
   </div>
-  `;
-  },
+  `,
 },
 
 {
   path: '/precificacao/propostas', section: '5. Precificação', title: 'Funil de Propostas', access: 'Funcionalidade completa', chrome: 'app', module: 'precificacao',
-  render: () => {
-    const col = (label, key, cards) => `
-      <div class="kanban-col">
-        <div class="kanban-col-head"><span class="kanban-dot" style="background:${PROPOSTA_COLORS[key]}"></span><span class="t-label">${label}</span><span class="text-secondary t-caption">${cards.length}</span></div>
-        ${cards.map(c=>`
-          <a class="kanban-card" href="#/precificacao/propostas/${c.id}">
-            <div>${c.client}</div>
-            <div class="row" style="justify-content:space-between; color:var(--color-text-secondary-auto); font-size:12px;"><span class="mono">${c.value}</span><span>${c.date}</span></div>
-          </a>`).join('')}
-      </div>`;
-    return `
+  aoAbrir: () => Precificacao.abrirFunil(), // propostas e taxa de conversão vêm da API
+  render: () => `
     ${meta('/app/precificacao/propostas', 'Funcionalidade completa')}
-    <div class="page-header"><div><div class="t-h3">Funil de Propostas</div><div class="page-sub">Taxa de conversão: 42%</div></div><button class="btn btn-primary hide-app" onclick="Venturi.openFormModal('Nova proposta', novaPropostaModalBody(), 'Criar proposta', 'file-text', 'Adicione um novo negócio ao seu funil de vendas.')">+ Nova proposta</button></div>
-    <div class="app-list only-app">
-      ${[
-        {id:'1', client:'Loja Nova Era', value:'R$ 1.200', status:'Rascunho'},
-        {id:'2', client:'Ana Ferreira Design', value:'R$ 3.400', status:'Enviada'},
-        {id:'3', client:'Studio Verde', value:'R$ 2.100', status:'Enviada'},
-        {id:'4', client:'Café Aroma', value:'R$ 900', status:'Visualizada'},
-        {id:'5', client:'Studio Verde', value:'R$ 2.100', status:'Aceita'},
-        {id:'6', client:'Loja Boa Vista', value:'R$ 1.500', status:'Recusada'},
-      ].map(c => `
-        <div class="card app-list-item">
-          <a class="app-list-text" href="#/precificacao/propostas/${c.id}"><div>${c.client}</div><div class="t-caption text-secondary mono">${c.value}</div></a>
-          <select class="input" aria-label="Status da proposta de ${c.client}">${['Rascunho','Enviada','Visualizada','Aceita','Recusada'].map(s => `<option${s === c.status ? ' selected' : ''}>${s}</option>`).join('')}</select>
-        </div>`).join('')}
+    <div class="page-header"><div><div class="t-h3">Funil de Propostas</div><div class="page-sub" id="funil-taxa">Taxa de conversão: ...</div></div><button class="btn btn-primary" onclick="Precificacao.novaProposta()">+ Nova proposta</button></div>
+    <div class="row" style="gap:var(--spacing-3); margin-bottom:var(--spacing-5); flex-wrap:wrap;">
+      <input class="input" type="month" id="funil-mes" style="width:220px;" aria-label="Filtrar por mês de criação" onchange="Precificacao.carregarFunil()">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="Precificacao.todosOsMeses()">Todos os meses</button>
+      <input class="input" id="funil-cliente" style="max-width:220px;" placeholder="Filtrar por cliente" aria-label="Filtrar por cliente" oninput="Precificacao.filtrarCliente()">
     </div>
-    <div class="row hide-app" style="gap:var(--spacing-3); margin-bottom:var(--spacing-5);">
-      <select class="input" style="max-width:180px;" aria-label="Filtrar por período"><option>Período: mês atual</option></select>
-      <input class="input" style="max-width:220px;" placeholder="Filtrar por cliente" aria-label="Filtrar por cliente">
-    </div>
-    <div class="kanban hide-app">
-      ${col('Rascunho','rascunho',[{id:'1', client:'Loja Nova Era',value:'R$ 1.200',date:'02/07'}])}
-      ${col('Enviada','enviada',[{id:'2', client:'Ana Ferreira Design',value:'R$ 3.400',date:'28/06'},{id:'3', client:'Studio Verde',value:'R$ 2.100',date:'30/06'}])}
-      ${col('Visualizada','visualizada',[{id:'4', client:'Café Aroma',value:'R$ 900',date:'01/07'}])}
-      ${col('Aceita','aceita',[{id:'5', client:'Studio Verde',value:'R$ 2.100',date:'25/06'}])}
-      ${col('Recusada','recusada',[{id:'6', client:'Loja Boa Vista',value:'R$ 1.500',date:'20/06'}])}
-    </div>
-    `;
-  },
+    <div class="app-list only-app" id="funil-lista-app"><p class="text-secondary">Carregando...</p></div>
+    <div class="kanban hide-app" id="funil-kanban"><p class="text-secondary">Carregando...</p></div>
+  `,
 },
 
 {
   path: '/precificacao/propostas/:id', section: '5. Precificação', title: 'Editor de Proposta', access: 'Funcionalidade completa', chrome: 'app', module: 'precificacao',
-  render: (params) => {
-    const d = PROPOSTAS_DETALHE[params && params.id] || PROPOSTAS_DETALHE['1'];
-    return `
+  aoAbrir: (params) => Precificacao.abrirEditor(params.id), // carrega a proposta da API e monta o editor
+  render: () => `
   ${meta('/app/precificacao/propostas/:id', 'Funcionalidade completa')}
-  <div class="page-header"><div><div class="t-h3"><span class="hide-app">Editor de Proposta</span><span class="only-app">Proposta</span></div><div class="page-sub">${d.cliente}</div></div>
-    <div class="row" style="gap:8px;"><button class="btn btn-ghost hide-app" onclick="Venturi.aviso('Download do PDF iniciado')">${ic('download', {size:16})} PDF</button><button class="btn btn-secondary hide-app" onclick="Venturi.aviso('Proposta enviada por e-mail para o cliente')">${ic('mail', {size:16})} Enviar por e-mail</button><button class="btn btn-primary" onclick="Venturi.aviso('Link público copiado')">${ic('link', {size:16})} <span class="hide-app">Copiar link público</span><span class="only-app">Compartilhar link</span></button></div>
-  </div>
-  <div class="card only-app">
-    <div class="t-label text-secondary" style="margin-bottom:6px;">CLIENTE</div>
-    <div style="margin-bottom:2px;"><b>${d.cliente}</b></div>
-    <div class="t-caption text-secondary" style="margin-bottom:var(--spacing-4);">${d.email}</div>
-    <div class="table-wrap" style="margin-bottom:var(--spacing-3);"><table class="grid">
-      <tr><th>Item</th><th>Qtd</th><th>Valor</th></tr>
-      <tr><td>Logotipo + variações</td><td>1</td><td class="mono">1.800</td></tr>
-      <tr><td>Manual de marca</td><td>1</td><td class="mono">900</td></tr>
-    </table></div>
-    <div class="row" style="justify-content:space-between;"><span class="text-secondary">Total</span><b>R$ 2.700,00</b></div>
-  </div>
-  <div class="row hide-app" style="gap:var(--spacing-6); align-items:flex-start; flex-wrap:wrap;">
-    <div class="stack" style="flex:1; min-width:320px; gap:var(--spacing-4);">
-      <div class="card">
-        <div class="card-title">Dados do cliente</div>
-        <label class="field"><span class="field-label">Nome</span><input class="input" value="${d.cliente}"></label>
-        <label class="field"><span class="field-label">E-mail</span><input class="input" value="${d.email}"></label>
-      </div>
-      <div class="card">
-        <div class="card-title">Itens da proposta</div>
-        <div class="table-wrap"><table class="grid">
-          <tr><th>Descrição</th><th>Qtd</th><th>Valor</th></tr>
-          <tr><td>Logotipo + variações</td><td>1</td><td class="mono">1.800</td></tr>
-          <tr><td>Manual de marca</td><td>1</td><td class="mono">900</td></tr>
-        </table></div>
-      </div>
-      <div class="card">
-        <div class="row" style="justify-content:space-between;"><div class="card-title" id="texto-apresentacao-label">Texto de apresentação</div><button class="btn btn-accent btn-sm" onclick="Venturi.gerarTextoProposta(this)">${ic('sparkles', {size:14})} Gerar com IA</button></div>
-        <textarea class="input" rows="4" aria-labelledby="texto-apresentacao-label">Olá! Preparei esta proposta pensando em fortalecer o negócio da ${d.cliente}...</textarea>
-      </div>
-    </div>
-    <div class="card" style="flex:1; min-width:280px; background:var(--color-bg-secondary-auto);">
-      <div class="t-label text-secondary" style="margin-bottom:8px;">PREVIEW DO PDF</div>
-      <div style="background:#fff; border-radius:var(--borderRadius-md); padding:var(--spacing-4); min-height:320px; box-shadow:var(--shadow-sm);">
-        <div class="t-h4">Proposta: ${d.cliente}</div>
-        <div class="hr"></div>
-        <p class="t-caption text-secondary">Total: R$ 2.700,00</p>
-      </div>
-    </div>
-  </div>
-  `;
-  },
+  <div id="ed-conteudo"><p class="text-secondary">Carregando...</p></div>
+  `,
 },
 
 // ===================== 6. MÓDULO COMUNIDADE =====================

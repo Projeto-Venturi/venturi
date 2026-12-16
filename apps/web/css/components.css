@@ -452,3 +452,7 @@ a.card { text-decoration: none; color: inherit; display: block; }
   font-weight: 500;
 }
 .btn:disabled { opacity: .7; cursor: progress; }
+
+/* Precificação: tabela de itens editável do editor de proposta */
+.ed-itens-tabela td, .ed-itens-tabela th { padding: var(--spacing-2); }
+.ed-itens-tabela .input { width: 100%; min-width: 0; padding: 6px 8px; }
